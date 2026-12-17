@@ -3,9 +3,17 @@ import { validateEntries, type Entry } from './entries'
 export type Point = { x: number; y: number }
 export const types = { free: 'Free item', book: 'Book', level: 'Level', subdiscipline: 'Subdiscipline' }
 export type Details = { name: string; type: 'root' | keyof typeof types; author?: string }
+export const learningStates = {
+  unspecified: ['Unspecified', 'غير محدد'],
+  learning: ['Currently Learning', 'أدرس حاليًا'],
+  planned: ['Planned', 'أخطط لدراسته'],
+  completed: ['Completed', 'أتممت دراسته'],
+  deferred: ['Deferred', 'مؤجل']
+} as const
+export type Learning = { learningState?: keyof typeof learningStates; purpose?: string }
 export type NeuronRecord = Details & {
   id: string; position: Point; parentId: string | null; collapsed: boolean
-}
+} & Learning
 export type Synapse = { id: string; source: string; target: string; explanation?: string }
 type Snapshot = { neurons: NeuronRecord[]; viewport?: Point & { zoom: number }; synapses?: Synapse[]; entries?: Entry[] }
 const legacyKey = 'synapse.canvas.v1'
@@ -23,7 +31,9 @@ function validate(nodes: NeuronRecord[], synapses: Synapse[] = [], entries?: Ent
   const checked = new Set<string>()
   for (const node of nodes) {
     if (!node || typeof node.type !== 'string' ||
-        Object.keys(node).some(k => !['id','name','position','type','parentId','collapsed','author'].includes(k)) ||
+        Object.keys(node).some(k => !['id','name','position','type','parentId','collapsed','author','learningState','purpose'].includes(k)) ||
+        (node.learningState !== undefined && (typeof node.learningState !== 'string' || !Object.hasOwn(learningStates,node.learningState))) ||
+        (node.purpose !== undefined && typeof node.purpose !== 'string') ||
         (node.author !== undefined && typeof node.author !== 'string') ||
         !node.id || typeof node.id !== 'string' || typeof node.name !== 'string' ||
         !validPoint(node.position) || typeof node.collapsed !== 'boolean' ||
@@ -144,6 +154,9 @@ export function saveCanvas(snapshot: Snapshot, expected: Originals): string | un
     // Extend v2 lazily, verifying a byte-for-byte backup for each new collection.
     if (current !== null) {
       const previous = parse(current)
+      // Absence means Unspecified. Back up before the first explicit learning detail.
+      const hasLearning = (n: NeuronRecord) => n.learningState !== undefined || n.purpose !== undefined
+      if (!previous.neurons.some(hasLearning) && parsed.neurons.some(hasLearning)) backup(expected)
       for (const field of ['synapses','entries'] as const) {
         if (previous[field] === undefined && parsed[field] !== undefined) backup(expected)
         if (previous[field] !== undefined && parsed[field] === undefined) {

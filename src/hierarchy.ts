@@ -2,7 +2,7 @@ import type { Edge } from '@xyflow/react'
 import type { NeuronNode } from './Neuron'
 import type { Details, Point } from './storage'
 
-export function indexBranches(nodes: NeuronNode[]) {
+export function indexBranches(nodes: NeuronNode[], revealed?: Set<string>) {
   const children = new Map<string, string[]>()
   const edges: Edge[] = []
   for (const { id, data: { parentId } } of nodes) {
@@ -26,6 +26,7 @@ export function indexBranches(nodes: NeuronNode[]) {
   }
 
   const hidden = descendants(nodes.filter(n => n.data.collapsed).map(n => n.id))
+  revealed?.forEach(id => hidden.delete(id))
   return {
     hidden,
     descendants,

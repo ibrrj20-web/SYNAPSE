@@ -1,0 +1,76 @@
+[data-state="learning"] { --state: #A8D2B5 }
+[data-state="planned"] { --state: #D9C477 }
+[data-state="completed"] { --state: #B8C0C5 }
+[data-state="deferred"] { --state: #BC7272 }
+.body:not([data-state="unspecified"]) > svg,
+.body:not([data-state="unspecified"]) .soma { stroke: var(--state) }
+.body[data-state="learning"] .soma { filter: drop-shadow(0 0 4px #a8d2b539) }
+.state-mark {
+  display: inline-grid; width: 21px; height: 21px; flex: none; place-items: center;
+  color: var(--state,#acb0a9); border-radius: 50%;
+}
+.state-mark svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor;
+  stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.9;
+}
+.state-mark[data-state="deferred"] svg { stroke-width: 3 }
+.body .state-mark {
+  position: absolute; top: min(8%,12px); left: 50%; transform: translate(-50%,-50%);
+  border: 1px solid; background: #101212; pointer-events: none;
+}
+.compass .body[data-state="learning"] .soma { stroke-width: 2; fill: #15201a }
+.unrelated { opacity: .22 }
+.located-node .body .soma { stroke-width: 2.5; fill: #303632 }
+.located-node .body::after {
+  content: ""; position: absolute; inset: -16px -22px;
+  border: 1px dashed #ebece28a; border-radius: 52% 48% 54% 46%; pointer-events: none;
+}
+:is(.search,.compass) .thread-hit { pointer-events: none }
+.learning-dialog { width: min(435px,94vw) }
+.learning-dialog h2 { overflow-wrap: anywhere }
+.learning-dialog fieldset { padding: 0; border: none; margin: 0 0 21px }
+.learning-dialog legend { color: #b8bdb7; font-size: 14px; padding: 0 0 8px }
+.learning-dialog fieldset label {
+  display: flex; align-items: center; gap: 10px; min-height: 45px;
+  cursor: pointer; border-top: 1px solid #303431; font-size: 15px;
+}
+.learning-dialog input { width: 15px; height: 15px; margin: 0; accent-color: #e7e8df; flex-shrink: 0 }
+.learning-dialog [lang=ar] { margin-left: auto; color: #b8bdb7; text-align: right }
+.learning-dialog .purpose { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 15px }
+.learning-dialog textarea {
+  width: 100%; background: #090b0b; color: inherit; font: 16px/1.6 "Segoe UI",Arial,sans-serif;
+  border-radius: 10px; border: 1px solid #535855; padding: 10px; resize: vertical; unicode-bidi: plaintext;
+}
+.learning-dialog footer { margin-top: 16px; align-items: center; justify-content: space-between; font-size: 13px; color: #afb4ad }
+.learning-dialog .save-error { color: #f2aeae }
+.locator {
+  position: absolute; top: 26px; right: 26px; width: 294px; z-index: 8;
+  border: 1px solid #343736; border-radius: 18px; background: #131616;
+  display: flex; flex-direction: column; padding: 9px 16px 13px; max-height: calc(100dvh - 150px);
+}
+.locator header { display: flex; align-items: center; gap: 10px }
+.locator header span { color: #b5bcb6; font-size: 15px }
+.locator h2 { font-size: 16px; font-weight: 500; margin: 0 }
+.locator button { color: #ced1cb; flex: none; width: 42px; height: 42px }
+.locator header button { margin: 0 -9px 0 auto; font-size: 21px }
+.locator p { margin: 9px 0; font-size: 15px; color: #c0c5bf; line-height: 1.6 }
+.locator input { margin: 6px 0 10px; padding: 10px; border-color: #454a48 }
+.locations { overflow-y: auto; overscroll-behavior: contain }
+.locations > div { display: flex; align-items: center; border-top: 1px solid #2c302f }
+.locator .destination {
+  display: flex; text-align: start; gap: 10px; height: auto; min-height: 48px;
+  padding: 10px 0; font-size: 15px; flex: 1; min-width: 0; overflow-wrap: anywhere; border-radius: 0;
+}
+.destination small { display: block; margin-top: 3px; color: #b9bfb9; font-size: 13px }
+.locator button:focus-visible { outline-offset: -2px }
+.locator button:hover, .located .destination { color: white }
+.locator .located, .locations > div:hover { background: #202524 }
+.locations button > svg { width: 18px }
+@media (max-width: 720px) {
+  .locator { top: max(58px,env(safe-area-inset-top)); left: 4%; width: 92%; max-height: min(34dvh,250px); padding: 4px 13px 8px }
+  .dock { gap: 1px; padding: 5px }
+  .dock i { margin: 0 2px }
+  .dock button { width: min(44px,12.5vw) }
+  .learning-dialog { padding: 18px }
+  .learning-dialog fieldset label { gap: 6px; font-size: 14px }
+}

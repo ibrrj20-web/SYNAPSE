@@ -1,4 +1,7 @@
 const paths = {
+  'Learning details': 'M5 21V4m0 1c5-5 9 4 15-1v10c-6 5-10-4-15 1',
+  'Where am I?': 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM16.8 7.2l-3 6.6-6.6 3 3-6.6z',
+  'Search nodes': 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   'Open notebook': 'M6 3h13v18H6q-2 0-2-2V5q0-2 2-2ZM8 3v18m3-13h5m-5 4h4',
   'Copy entry': 'M8 8h12v13H8zM4 16V3h12',
   'Move up': 'M12 20V4m-7 7 7-7 7 7',
