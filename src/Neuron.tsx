@@ -1,31 +1,49 @@
-import { Handle, Position, NodeToolbar, type Node, type NodeProps } from '@xyflow/react'
+import { Handle, Position, NodeToolbar, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
+import type { NeuronRecord } from './storage'
 import { createContext, useContext } from 'react'
 import { Control } from './Controls'
 
-export type NeuronNode = Node<{ name: string }, 'neuron'>
+export type NeuronNode = Node<Omit<NeuronRecord, 'id' | 'position'> & { hasChildren?: boolean }, 'neuron'>
 export type Action = { kind: 'add' | 'rename' | 'delete'; id?: string }
-export const Actions = createContext<(action: Action) => void>(() => {})
+export const Actions = createContext<(action: Action | { kind: 'toggle'; id: string }) => void>(() => {})
+
+export function Branch({ sourceX: x, sourceY: y, targetX: tx, targetY: ty }: EdgeProps) {
+  const dx = tx - x, dy = ty - y
+  const bend = Math.min(.19, 85 / (Math.hypot(dx, dy) || 1))
+  const a = dx * .36 - dy * bend, b = dy * .36 + dx * bend
+  return <path className="branch" d={`M${x},${y} C${x+a},${y+b} ${tx-a},${ty-b} ${tx},${ty}`} />
+}
 
 export function Neuron({ id, data, selected }: NodeProps<NeuronNode>) {
   const act = useContext(Actions)
   const rename = () => act({ kind: 'rename', id })
   const flip = id.charCodeAt(0) % 2 === 0
+  const root = data.type === 'root'
   return <>
-    <div className="body" onDoubleClick={rename}>
-      <svg viewBox="0 0 200 136" preserveAspectRatio="none" aria-hidden="true">
+    <div className={root ? 'body' : 'body child'} onDoubleClick={rename}>
+      {root ? <svg viewBox="0 0 200 136" preserveAspectRatio="none" aria-hidden="true">
         <g transform={flip ? 'translate(200 0) scale(-1 1)' : undefined}>
           <path className="soma" d="M-32 35C15 47 21 9 66 10C91 11 101 13 113-19C106 15 145 3 167 26C179 39 185 44 226 22C188 47 191 54 190 70C189 93 166 102 205 130C161 104 158 123 122 124C97 125 80 110 56 157C73 117 49 132 25 107C13 95 7 84-30 100C15 76 25 51-32 35Z"/>
           <path d="M-32 35l-22-14m22 14-24 3M113-19l15-19m-15 19-5-16M226 22l18-3m-18 3 10-20M205 130l24 5m-24-5 11 19M56 157l-18 11m18-11-1 17M-30 100l-21 3m21-3-15 17"/>
         </g>
-      </svg>
+      </svg> : <svg viewBox="0 0 170 100" preserveAspectRatio="none" aria-hidden="true">
+        <g transform={flip ? 'translate(170 0) scale(-1 1)' : undefined}>
+          <path className="soma" d="M-16 32C20 40 19 6 67 7C107 9 125 -2 145 24Q157 39 187 30Q158 42 160 59C158 87 126 94 91 91Q51 87 31 107Q34 93 21 82Q6 69 11 51Q13 40 -16 32Z"/>
+          <path d="M-16 32l-9-7m9 7-10 1M187 30l10-8m-10 8 9 2M31 107l-9 5"/>
+        </g>
+      </svg>}
       <span dir="auto">{data.name}</span>
+      {data.type === 'book' && <small dir="auto">{data.author}</small>}
+      {data.hasChildren && data.collapsed && <i className="fold" aria-label="Collapsed">···</i>}
       <Handle type="source" position={Position.Right} isConnectable={false}/>
       <Handle type="target" position={Position.Left} isConnectable={false}/>
     </div>
     <NodeToolbar isVisible={selected} position={Position.Bottom} offset={12} className="tools context">
       <Control icon="Rename" onClick={rename}/>
       <Control icon="Delete" onClick={() => act({ kind: 'delete', id })}/>
-      <Control icon="Add neuron" label="Add nearby neuron" onClick={() => act({ kind: 'add', id })}/>
+      {data.hasChildren && <Control icon={data.collapsed ? 'Expand branch' : 'Collapse branch'}
+        onClick={() => act({ kind: 'toggle', id })}/>}
+      <Control icon="Add neuron" label="Add child" onClick={() => act({ kind: 'add', id })}/>
     </NodeToolbar>
   </>
 }

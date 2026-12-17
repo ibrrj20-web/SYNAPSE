@@ -1,11 +1,18 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Action } from './Neuron'
+import { types, type Details } from './storage'
 
-export function Editor({ kind, name, close, commit }: {
-  kind: Action['kind']; name: string; close: () => void; commit: (name: string) => void
+export function Editor({ kind, data, count, close, commit }: {
+  kind: Action['kind']; data?: Details; count: number; close: () => void; commit: (details: Details) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const deleting = kind === 'delete'
+  const creating = kind === 'add'
+  const [type, setType] = useState<Details['type']>(creating ? data ? 'free' : 'root' : data!.type)
+  const book = type === 'book'
+  const label = book ? 'Book title' : type === 'root' ? 'Neuron name' : 'Name'
+  const heading = deleting ? count ? 'Delete branch?' : 'Delete neuron?' :
+    type === 'root' ? creating ? 'New neuron' : 'Rename neuron' : creating ? 'New branch' : 'Edit branch'
   useEffect(() => {
     const el = dialog.current!
     el.showModal()
@@ -16,16 +23,29 @@ export function Editor({ kind, name, close, commit }: {
   return <dialog ref={dialog} aria-labelledby="title" onCancel={close}>
     <form onSubmit={e => {
       e.preventDefault()
-      const value = String(new FormData(e.currentTarget).get('name') ?? '').trim()
-      if (deleting || value) commit(value)
+      if (deleting) return commit(data!)
+      const fields = new FormData(e.currentTarget)
+      const name = String(fields.get('name') ?? '').trim()
+      const author = String(fields.get('author') ?? '').trim()
+      if (name && (!book || author)) commit({ type, name, author: book ? author : undefined })
     }}>
-      <h2 id="title">{deleting ? 'Delete neuron?' : kind === 'add' ? 'New neuron' : 'Rename neuron'}</h2>
-      {deleting ? <p dir="auto">{name}</p> :
-        <input name="name" dir="auto" defaultValue={name} placeholder="Neuron name"
-          aria-label="Neuron name" autoComplete="off" required pattern=".*\S.*" />}
+      <h2 id="title">{heading}</h2>
+      {deleting ? <>
+        <p dir="auto">{data?.name}</p>
+        {count > 0 && <p>This permanently deletes this neuron and {count} descendant{count === 1 ? '' : 's'}, including any hidden branches. This cannot be undone.</p>}
+      </> : <>
+        {type !== 'root' && <select aria-label="Branch type" value={type}
+          onChange={e => setType(e.target.value as keyof typeof types)}>
+          {Object.entries(types).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+        </select>}
+        <input name="name" dir="auto" defaultValue={creating ? '' : data?.name} placeholder={label}
+          aria-label={label} autoComplete="off" required pattern=".*\S.*" />
+        {book && <input name="author" dir="auto" defaultValue={creating ? '' : data?.author}
+          placeholder="Author name" aria-label="Author name" autoComplete="off" required pattern=".*\S.*" />}
+      </>}
       <footer>
         <button type="button" onClick={close}>Cancel</button>
-        <button className="primary">{deleting ? 'Delete' : kind === 'add' ? 'Create' : 'Save'}</button>
+        <button className="primary">{deleting ? 'Delete' : creating ? 'Create' : 'Save'}</button>
       </footer>
     </form>
   </dialog>

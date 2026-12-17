@@ -60,7 +60,16 @@ button:focus-visible, input:focus-visible, .react-flow__node:focus-visible {
 .soma { fill: #101212 }
 .body span { position: relative; white-space: pre-wrap }
 .selected .soma { fill: #1c201f; stroke: #f3f4ec; stroke-width: 1.65 }
-.body .react-flow__handle { opacity: 0 }
+.body .react-flow__handle { opacity: 0; left: 50%; top: 50%; transform: translate(-50%,-50%); pointer-events: none }
+.branch { fill: none; stroke: #8f968f; stroke-width: 1.2; vector-effect: non-scaling-stroke; pointer-events: none }
+.body.child {
+  width: 170px; min-height: 100px; padding: 24px 23px;
+  font-size: 16px; align-content: center; gap: 3px;
+}
+.child small { position: relative; font-weight: 400; font-size: 14px; color: #b9bdb7 }
+.fold { position: absolute; bottom: 8%; font-style: normal; letter-spacing: 2px }
+select { color: inherit; font: inherit; width: 100%; border-radius: 8px; background: #212424; padding: 11px; margin-bottom: 12px }
+input + input { margin-top: 12px }
 .pan .react-flow__node { pointer-events: none !important }
 .select .react-flow__pane { cursor: default }
 dialog {

@@ -13,7 +13,7 @@ test('empty start, editing, navigation and persistence', async ({ page }) => {
   await input.press('Enter')
   await expect(neurons).toHaveText('العلم Science')
   await expect(neurons.locator('span')).toHaveCSS('direction', 'rtl')
-  await button('Add nearby neuron').click()
+  await page.locator('.dock [aria-label="Add neuron"]').click()
   await input.fill('English عربي')
   await button('Create').click()
   await expect(neurons).toHaveCount(2)
