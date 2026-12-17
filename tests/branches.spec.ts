@@ -1,9 +1,10 @@
+import { read as current } from './db'
 import { test, expect, type Page } from '@playwright/test'
 import type { NeuronRecord } from '../src/storage'
 
 const key = 'synapse.canvas.v2'
 const read = (page: Page): Promise<NeuronRecord[]> =>
-  page.evaluate(k => JSON.parse(localStorage.getItem(k)!).neurons, key)
+  current(page).then(data=>data.neurons)
 
 test('migrates a Phase 1 canvas without modifying the original', async ({ page }) => {
   const legacy = {
@@ -16,7 +17,7 @@ test('migrates a Phase 1 canvas without modifying the original', async ({ page }
   await expect(page.locator('.body')).toHaveCount(2)
   await expect.poll(() => read(page)).toEqual(legacy.neurons.map(n =>
     ({ ...n, type: 'root', parentId: null, collapsed: false })))
-  expect(await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).viewport, key)).toEqual(legacy.viewport)
+  expect((await current(page)).viewport).toEqual(legacy.viewport)
   await page.locator('.body').first().click()
   await page.getByLabel('Add child').click()
   await page.getByRole('textbox').fill('Child')
@@ -157,7 +158,7 @@ test.describe('touch branches', () => {
     await page.getByText('Create').tap()
     await page.getByLabel('Rename').tap()
     await page.getByRole('textbox').fill('فرع ١')
-    await page.getByText('Save').tap()
+    await page.getByRole('button',{name:'Save',exact:true}).tap()
     await page.getByLabel('Fit view').tap()
     await page.getByText('جذر').tap()
     await page.getByLabel('Collapse branch').tap()

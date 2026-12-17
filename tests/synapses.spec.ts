@@ -1,3 +1,4 @@
+import { read, record, inject, saved } from './db'
 import { expect, test, type Page } from '@playwright/test'
 import type { Synapse } from '../src/storage'
 
@@ -21,7 +22,6 @@ async function setup(page: Page, data: unknown = initial) {
   }, [key, JSON.stringify(data)])
   await page.goto('/')
 }
-const read = (page: Page) => page.evaluate(k => JSON.parse(localStorage.getItem(k)!), key)
 const node = (page: Page, id: string) => page.locator('.react-flow__node[data-id="' + id + '"]')
 const tool = (page: Page) => page.getByRole('button', { name: 'Connect neurons' })
 const threads = (page: Page) => page.locator('path.thread-hit')
@@ -53,8 +53,7 @@ test('drag and tap connections allow cycles without changing branches, backup an
   await page.mouse.move(927,222)
   await page.mouse.up()
   await expect(threads(page)).toHaveCount(1)
-  const backups = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('synapse.backup.'))
-    .map(k => JSON.parse(localStorage.getItem(k)!)))
+  const backups = [(await record(page,"migration")).legacy]
   expect(backups).toEqual([{v1:null, v2:old}])
   await pair(page,'b','c')
   await pair(page,'c','a')
@@ -175,9 +174,9 @@ test('invalid endpoints, duplicates and invalid explanations remain protected', 
   for (const synapses of [[{...ab,target:'gone'}],[{...ab,target:'a'}],[ab,{...cd,id:ab.id}],
     [ab,{...ab,id:'next',source:'b',target:'a'}],[{...ab,explanation:2}],null]) {
     const raw = JSON.stringify({...initial,synapses})
-    await page.evaluate(([k,v])=>localStorage.setItem(k,v),[key,raw])
+    await inject(page,raw)
     await page.reload()
     await expect(page.getByRole('alert')).toContainText('Saving is disabled')
-    expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBe(raw)
+    expect(await saved(page)).toBe(raw)
   }
 })

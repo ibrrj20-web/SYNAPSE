@@ -1,3 +1,4 @@
+import { saved, record, inject } from './db'
 import { test, expect, type Page } from '@playwright/test'
 import { createServer } from 'vite'
 
@@ -19,9 +20,11 @@ async function seed(page: Page, raw: string, old: string | null = legacy) {
   }, { v1, v2, old, raw })
   await page.goto('/')
 }
-const saved = (page: Page) => page.evaluate(k => localStorage.getItem(k), v2)
-const copies = (page: Page) => page.evaluate(() => Object.keys(localStorage)
-  .filter(k => k.startsWith('synapse.backup.pre-repair.')).map(k => JSON.parse(localStorage.getItem(k)!)))
+const copies = async (page:Page) => {
+  const backup=await record(page,'migration')
+  return backup?[backup.legacy]:[]
+}
+const legacyRaw = (page:Page)=>page.evaluate(k=>localStorage.getItem(k),v2)
 
 test('repair actual legacy shape in v2, back up first and save a new branch', async ({ page }) => {
   await seed(page, affected)
@@ -59,16 +62,16 @@ test('interruption after backup resumes safely on refresh', async ({ page }) => 
     if (localStorage.getItem(v2) !== null) return
     localStorage.setItem(v1, legacy)
     localStorage.setItem(v2, affected)
-    const write = Storage.prototype.setItem
-    Storage.prototype.setItem = function (key, value) {
-      if (key === v2) throw new DOMException('interrupted', 'QuotaExceededError')
-      write.call(this, key, value)
+    const write = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function(value,key) {
+      if (key === 'current') throw new DOMException('interrupted','QuotaExceededError')
+      return write.call(this,value,key!)
     }
   }, { v1, v2, legacy, affected })
   await page.goto('/')
   await expect(page.getByRole('alert')).toContainText('QuotaExceededError')
-  expect(await saved(page)).toBe(affected)
-  expect(await copies(page)).toEqual([{ v1: legacy, v2: affected }])
+  expect(await legacyRaw(page)).toBe(affected)
+  expect(await copies(page)).toEqual([]) // transaction rolled back
   await page.reload()
   await expect.poll(async () => JSON.parse((await saved(page))!)).toEqual({ neurons: [complete], viewport })
   expect(await copies(page)).toHaveLength(1)
@@ -92,7 +95,7 @@ for (const [label, raw] of Object.entries({
     let data = ''
     for await (const part of stream) data += part.toString()
     expect(JSON.parse(data)).toEqual({ v1: legacy, v2: raw })
-    expect(await saved(page)).toBe(raw)
+    expect(await legacyRaw(page)).toBe(raw)
   })
 }
 
@@ -100,7 +103,8 @@ test('stale tab cannot replace a newer snapshot', async ({ page }) => {
   await seed(page, JSON.stringify({ neurons: [complete], viewport }))
   await expect(page.locator('.body')).toHaveText(root.name)
   const newer = JSON.stringify({ neurons: [complete, child], viewport })
-  await page.evaluate(([key, raw]) => localStorage.setItem(key, raw), [v2, newer])
+  await expect(page.locator('.body')).toBeVisible()
+  await inject(page,newer)
   await page.locator('.body').click()
   await page.getByRole('button',{name:'Rename'}).click()
   await page.getByRole('textbox').fill('Stale')
@@ -111,16 +115,16 @@ test('stale tab cannot replace a newer snapshot', async ({ page }) => {
 
 test('failed backup blocks migration and protects both records', async ({ page }) => {
   await page.addInitScript(() => {
-    const write = Storage.prototype.setItem
-    Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith('synapse.backup.')) throw new DOMException('full', 'QuotaExceededError')
-      write.call(this, key, value)
+    const write = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function(value,key) {
+      if (key === 'migration') throw new DOMException('full','QuotaExceededError')
+      return write.call(this,value,key!)
     }
   })
   await seed(page, affected)
   await expect(page.getByRole('alert')).toContainText('Saving is disabled')
   expect(await page.evaluate(k => localStorage.getItem(k), v1)).toBe(legacy)
-  expect(await saved(page)).toBe(affected)
+  expect(await legacyRaw(page)).toBe(affected)
   expect(await copies(page)).toEqual([])
 })
 

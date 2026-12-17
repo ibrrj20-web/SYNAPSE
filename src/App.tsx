@@ -1,12 +1,15 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { downloadJSON, learningStates } from './storage'
+import { lazy, Suspense, useSyncExternalStore, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { downloadJSON, learningStates, describe, type Snapshot } from './storage'
+import { exportFile } from './backup'
+import type { MemorySession } from './session'
+import { MemoryPanel } from './MemoryPanel'
 import { LearningDetails } from './Learning'
 import { Locator, useLocator, type Panel } from './Locator'
 import { ReactFlow, useNodesState, useReactFlow } from '@xyflow/react'
 import { Control, Seed, Wordmark } from './Controls'
 import { Actions, Branch, Neuron, type Action, type NeuronNode } from './Neuron'
 import { Editor } from './Editor'
-import { downloadOriginals, loadCanvas, previewLegacy, saveCanvas, type NeuronRecord, type Details } from './storage'
+import { type NeuronRecord, type Details } from './storage'
 import { fittedView, indexBranches, place } from './hierarchy'
 import { SynapseEditor, Thread, useConnection } from './Synapses'
 import type { Synapse } from './storage'
@@ -18,14 +21,18 @@ function makeNode({ id, position, ...data }: NeuronRecord): NeuronNode {
   return { id, type: 'neuron', position, data, ariaLabel: [data.name, data.author].filter(Boolean).join(', ') }
 }
 
-export default function App() {
-  const [initial] = useState(loadCanvas)
-  const expected = useRef(initial.originals && { ...initial.originals })
-  const preview = useMemo(() => initial.failed && initial.originals?.v1 ?
-    previewLegacy(initial.originals.v1) : undefined, [initial])
+const readOnly = { phase:'Recovery required' as const, error:undefined }
+const idle = () => readOnly
+const noop = () => () => {}
+
+export default function App({initial,session}: {initial:Snapshot; session?:MemorySession}) {
+  const status = useSyncExternalStore(session?.subscribe ?? noop, session?.state ?? idle)
+  const [memory,setMemory] = useState(false)
+  const [operation,setOperation] = useState('')
+  const [deleting,setDeleting] = useState(false)
   const [nodes, setNodes, onNodesChange] = useNodesState<NeuronNode>(initial.neurons.map(makeNode))
   const [viewport, setViewport] = useState(initial.viewport ?? { x: 0, y: 0, zoom: 1 })
-  const [failed, setFailed] = useState(initial.failed)
+  const failed = status.error
   const [action, edit] = useState<Action | null>(null)
   const [detailsId, setDetailsId] = useState<string>()
   const detailsNode = nodes.find(n => n.id === detailsId)
@@ -59,22 +66,24 @@ export default function App() {
     return { viewport, synapses, entries, neurons: nodes.map(({ id, position, data }) =>
       ({ id, position, ...data })) }
   }
-  function persist() {
-    if (initial.failed || !expected.current || nodes.some(n => n.dragging)) return
-    setFailed(saveCanvas(snapshot(), expected.current))
-  }
-  // Save on each committed change, including edits without blur or navigation.
-  useLayoutEffect(persist, [initial, nodes, viewport, synapses, entries])
   useLayoutEffect(() => {
-    if (!failed || initial.failed) return
+    if (!nodes.some(n => n.dragging)) session?.update(snapshot())
+  }, [session, nodes, viewport, synapses, entries])
+  useLayoutEffect(() => {
+    if (!session) return
     function warn(event: BeforeUnloadEvent) {
+      if (session?.state().phase === 'Saved locally') return
       event.preventDefault()
       event.returnValue = true
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [failed, initial])
-  const download = () => downloadJSON(snapshot(), 'synapse-unsaved.json')
+  }, [session])
+  const download = async () => {
+    const data = snapshot()
+    try { await exportFile(data,'SYNAPSE-unsaved') }
+    catch { downloadJSON(data,'synapse-unsaved.json') }
+  }
   useLayoutEffect(() => {
     if (!notebookId && restoreFocus.current) {
       const id = restoreFocus.current
@@ -97,7 +106,7 @@ export default function App() {
     locator.show(panel)
   }
   useEffect(() => {
-    if (!browsing || notebook) return
+    if (!browsing || notebook || memory) return
     function escape(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -116,7 +125,7 @@ export default function App() {
     })
   }
 
-  function commit(details: Details) {
+  async function commit(details: Details) {
     if (action?.kind === 'add') {
       const center = flow.screenToFlowPosition({ x: innerWidth / 2, y: innerHeight / 2 })
       const position = place(target?.position ?? center, nodes, details)
@@ -128,10 +137,21 @@ export default function App() {
         void flow.setCenter(position.x, position.y, { zoom: flow.getZoom(), duration })
       }
     } else if (action?.kind === 'delete') {
-      setNodes(nodes.filter(n => !removed(n.id)))
-      setSynapses(synapses?.filter(s => !attached(s)))
-      setEntries(entries?.filter(e => !removed(e.nodeId)))
-      closeEditor('')
+      if (!session || deleting) return
+      const next = snapshot()
+      next.neurons = next.neurons.filter(n => !removed(n.id))
+      next.synapses = synapses?.filter(s => !attached(s))
+      next.entries = entries?.filter(e => !removed(e.nodeId))
+      setDeleting(true)
+      setOperation('')
+      try {
+        await session.replace(next)
+        setNodes(nodes.filter(n => !removed(n.id)))
+        setSynapses(next.synapses)
+        setEntries(next.entries)
+        closeEditor('')
+      } catch (e) { setOperation(describe(e)) }
+      finally { setDeleting(false) }
     } else {
       setNodes(nodes.map(n => n === target ? { ...n, ...makeNode({ id: n.id, position: n.position, ...n.data, ...details }) } : n))
       closeEditor()
@@ -151,9 +171,9 @@ export default function App() {
     connection.reset()
     edit({ kind: 'add' })
   }
-  return <main className={locator.panel ?? (connection.active ? 'connect' : pan ? 'pan' : 'select')} {...connection.handlers}
+  return <main data-save={status.phase} className={locator.panel ?? (connection.active ? 'connect' : pan ? 'pan' : 'select')} {...connection.handlers}
     onKeyDownCapture={event => {
-      if (initial.failed || notebook || action || link || detailsNode || connection.active || browsing) return
+      if (!session || memory || notebook || action || link || detailsNode || connection.active || browsing) return
       const id = (event.target as HTMLElement).closest('.react-flow__node')?.getAttribute('data-id')
       if (id && (event.key === 'Enter' || event.key.toLowerCase() === 'l')) {
         event.preventDefault()
@@ -163,7 +183,7 @@ export default function App() {
       }
     }}
     onKeyDown={event => {
-    if (initial.failed || browsing || detailsNode || notebook || action || link || event.target instanceof HTMLButtonElement) return
+    if (!session || memory || browsing || detailsNode || notebook || action || link || event.target instanceof HTMLButtonElement) return
     const focused = (event.target as HTMLElement).closest('.react-flow__node')
     const edge = (event.target as HTMLElement).closest('.react-flow__edge')
     if (connection.active || edge) {
@@ -179,7 +199,7 @@ export default function App() {
     if (['Backspace', 'Delete'].includes(event.key)) edit({ kind: 'delete', id })
   }}>
     <Actions.Provider value={request => {
-      if (initial.failed || connection.active || browsing) return
+      if (!session || memory || connection.active || browsing) return
       if (request.kind === 'learning') return setDetailsId(request.id)
       if (request.kind === 'notebook') return openNotebook(request.id)
       if (request.kind !== 'toggle') return edit(request)
@@ -209,15 +229,15 @@ export default function App() {
         defaultViewport={viewport}
         onMoveEnd={(_, next) => { if (!locator.origin.current && !browsing) setViewport(next) }}
         minZoom={0.05} maxZoom={3}
-        nodesConnectable={false} nodesDraggable={!browsing && !pan && !initial.failed && !connection.active}
-        elementsSelectable={!browsing && !pan && !initial.failed && !connection.active}
+        nodesConnectable={false} nodesDraggable={!browsing && !pan && !!session && !connection.active}
+        elementsSelectable={!browsing && !pan && !!session && !connection.active}
         panOnDrag zoomOnDoubleClick={false} deleteKeyCode={null} multiSelectionKeyCode={null}
         selectionKeyCode={null} proOptions={{ hideAttribution: true }}>
         {connection.line}
       </ReactFlow>
     </Actions.Provider>
     <Wordmark/>
-    {!browsing && !initial.failed && !nodes.length && <Seed add={add}/>}
+    {!browsing && !!session && !nodes.length && <Seed add={add}/>}
     {browsing && <Locator key={locator.panel} locator={locator} nodes={nodes} close={() => browse()} open={openNotebook}/>}
     {connection.active && <div className="connect-hint" role="status">{connection.hint}
       <button aria-label="Cancel connection" onClick={() => connection.reset()}>×</button>
@@ -226,38 +246,33 @@ export default function App() {
       <Control icon="Select" pressed={!browsing && !pan && !connection.active} onClick={() => mode('select')}/>
       <Control icon="Pan" pressed={pan} onClick={() => mode('pan')}/>
       <i/>
-      {!initial.failed && !browsing && <Control icon="Add neuron" onClick={add}/>}
-      {!initial.failed && !browsing && <Control icon="Connect neurons" pressed={connection.active}
+      {!!session && !browsing && <Control icon="Add neuron" onClick={add}/>}
+      {!!session && !browsing && <Control icon="Connect neurons" pressed={connection.active}
         onClick={() => mode(connection.active ? 'select' : 'connect')}/>}
-      {!initial.failed && <Control icon="Where am I?" label="Where am I? · أين أنا؟"
+      {!!session && <Control icon="Where am I?" label="Where am I? · أين أنا؟"
         pressed={locator.panel === 'compass'} onClick={() => browse('compass')}/>}
-      {!initial.failed && <Control icon="Search nodes" pressed={locator.panel === 'search'} onClick={() => browse('search')}/>}
+      {!!session && <Control icon="Search nodes" pressed={locator.panel === 'search'} onClick={() => browse('search')}/>}
       <Control icon="Fit view" onClick={() => locator.panel === 'compass' ? locator.fitActive() : flow.setViewport(nodes.length ?
         fittedView(tree.display, innerWidth, innerHeight) : { x: 0, y: 0, zoom: 1 }, { duration })}/>
+      {session && <Control icon="Knowledge Memory" onClick={() => {connection.reset(); setMemory(true)}}/>}
     </div>
-    {failed && !notebook && !detailsNode && <div role="alert" className="recovery">
-      {failed}. {initial.failed ? 'Saving is disabled to protect the original data.' : 'Changes are unsaved.'}
-      {!initial.failed && <div><button onClick={persist}>Retry saving</button>
-        <button onClick={download}>Download unsaved copy</button></div>}
-      {initial.failed && <div>
-        {initial.originals && <button onClick={() => downloadOriginals(initial.originals!)}>Download originals</button>}
-        {preview && <button onClick={() => {
-          const roots = preview.neurons.map(makeNode)
-          setNodes(roots)
-          if (roots.length) void flow.setViewport(fittedView(roots, innerWidth, innerHeight))
-        }}>Preview Phase 1 read-only</button>}
-        <button onClick={() => location.reload()}>Retry</button>
-      </div>}
+    {session && memory && <MemoryPanel session={session} emergency={download} close={()=>setMemory(false)}/>}
+    {session && !notebook && !memory && !detailsNode && !failed &&
+      <span className="local-state" data-phase={status.phase}>{status.phase}</span>}
+    {failed && session && !notebook && !memory && !detailsNode && <div role="alert" className="recovery">
+      {status.phase}. {failed}. Changes are unsaved. Keep this tab open.
+      <div><button onClick={session.retry}>Retry saving</button>
+        <button onClick={download}>Download unsaved copy</button></div>
     </div>}
-    {detailsNode && <LearningDetails data={detailsNode.data} error={failed}
+    {detailsNode && <LearningDetails phase={status.phase} data={detailsNode.data} error={failed}
       change={value => setNodes(current => current.map(n => n.id === detailsId ?
         { ...n, data: { ...n.data, ...value } } : n))}
       close={() => { setDetailsId(undefined); closeEditor(detailsNode.id) }}/>}
-    {action && <Editor kind={action.kind} data={target?.data} count={subtree.size}
+    {action && <Editor busy={deleting} error={operation} kind={action.kind} data={target?.data} count={subtree.size}
       entries={entries?.filter(e => removed(e.nodeId)).length ?? 0}
-      connections={links.filter(attached).length} close={() => closeEditor()} commit={commit}/>}
+      connections={links.filter(attached).length} close={() => { if (!deleting) {setOperation(''); closeEditor()} }} commit={commit}/>}
     {notebook && <Suspense fallback={null}>
-      <Notebook node={notebook} entries={entries ?? []} update={setEntries} error={failed} retry={persist}
+      <Notebook node={notebook} entries={entries ?? []} update={setEntries} error={failed} phase={status.phase} retry={session!.retry}
         download={download} close={() => setNotebookId(undefined)}/>
     </Suspense>}
     {link && <SynapseEditor link={link} from={names.get(link.source)!} to={names.get(link.target)!}

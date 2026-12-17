@@ -7,8 +7,8 @@ import './notebook.css'
 
 const tabs = Object.keys(sections) as Section[]
 
-export default function Notebook({ node, entries, update, close, error, retry, download }: {
-  node: NeuronNode; entries: Entry[]; update: (entries: Entry[]) => void
+export default function Notebook({ phase, node, entries, update, close, error, retry, download }: {
+  phase:string; node: NeuronNode; entries: Entry[]; update: (entries: Entry[]) => void
   close: () => void; error?: string; retry: () => void; download: () => void
 }) {
   const page = useRef<HTMLDialogElement>(null)
@@ -79,8 +79,8 @@ export default function Notebook({ node, entries, update, close, error, retry, d
     <div className="paper">
       <div className="notebook-bar">
         <button onClick={close} className="return"><span aria-hidden="true">←</span> Back to canvas</button>
-        <span role="status" className="save-state">{error ? 'Unsaved' : draft?.draft ?
-          own.some(e => e.id === draft.id) ? 'Draft saved' : 'New entry' : '✓ Saved'}</span>
+        <span role="status" className="save-state">{phase !== 'Saved locally' ? phase : draft?.draft ?
+          own.some(e => e.id === draft.id) ? 'Draft saved locally' : 'New entry' : '✓ Saved locally'}</span>
       </div>
       {error && <div role="alert" className="storage-error">{error}. Changes are unsaved. Keep this tab open.
         <button onClick={retry}>Retry saving</button><button onClick={download}>Download unsaved copy</button>

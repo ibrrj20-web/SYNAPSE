@@ -1,3 +1,4 @@
+import { read, saved, record, inject, failWrites } from './db'
 import { test, expect, type Page } from '@playwright/test'
 
 const key = 'synapse.canvas.v2'
@@ -20,7 +21,6 @@ async function setup(page: Page) {
   await page.goto('/')
   await expect(page.locator('.body')).toHaveCount(5)
 }
-const read = (page: Page) => page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),key)
 const node = (p: Page, id: string) => p.locator('.react-flow__node[data-id="' + id + '"]')
 const button = (p: Page, name: string) => p.getByRole('button',{name,exact:true})
 const section = (p: Page, name: string) => p.locator('.notebook nav button').filter({hasText:name}).click()
@@ -58,8 +58,7 @@ test('all five types, keyboard, isolation, selection, viewport and safe migratio
   expect(saved.neurons).toEqual(JSON.parse(JSON.stringify(initial.neurons)))
   expect(saved.synapses).toEqual(initial.synapses)
   expect(saved.viewport).toEqual(initial.viewport)
-  expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('synapse.backup.'))
-    .map(k=>JSON.parse(localStorage.getItem(k)!).v2))).toEqual([previous])
+  expect([(await record(page,"migration")).legacy.v2]).toEqual([previous])
   await page.reload()
   await open(page)
   await expect(page.locator('article')).toHaveCount(1)
@@ -232,13 +231,7 @@ test('quota failure retains edits, offers download, guards unload and retries sa
   await start(page)
   await text(page).fill('Original')
   const before = await read(page)
-  await page.evaluate(()=>{
-    const write = Storage.prototype.setItem
-    Storage.prototype.setItem = function(k,v) {
-      if (k === 'synapse.canvas.v2' && !sessionStorage.getItem('retry')) throw new DOMException('full','QuotaExceededError')
-      write.call(this,k,v)
-    }
-  })
+  await failWrites(page)
   await text(page).fill('Pending content')
   await expect(page.locator('.notebook [role=alert]')).toContainText('QuotaExceededError')
   expect(await read(page)).toEqual(before)
@@ -269,18 +262,19 @@ test('stale notebook never overwrites other tab and invalid documents are protec
   await text(page).fill('Original')
   const newer = await read(page)
   newer.neurons[0].name = 'Changed elsewhere'
-  await page.evaluate(([k,v])=>localStorage.setItem(k,v),[key,JSON.stringify(newer)])
+  await inject(page,JSON.stringify(newer))
   await text(page).fill('Other changes')
   await expect(page.locator('.notebook [role=alert]')).toContainText('another tab')
   expect(await read(page)).toEqual(newer)
+  await page.evaluate(()=>sessionStorage.removeItem('synapse.pending.v1'))
   const entry = newer.entries[0]
   for (const entries of [[{...entry,nodeId:'missing'}],[entry,entry],
     [{...entry,body:{type:'doc',content:[{type:'script'}]}}],[{...entry,section:'unknown'}]]) {
     const raw = JSON.stringify({...newer,entries})
-    await page.evaluate(([k,v])=>localStorage.setItem(k,v),[key,raw])
+    await inject(page,raw)
     await page.reload()
     await expect(page.getByRole('alert')).toContainText('Saving is disabled')
-    expect(await page.evaluate(k=>localStorage.getItem(k),key)).toEqual(raw)
+    expect(await saved(page)).toEqual(raw)
   }
 })
 

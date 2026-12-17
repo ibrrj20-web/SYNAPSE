@@ -65,7 +65,7 @@ test.describe('touch', () => {
     await page.getByText('Create').tap()
     await page.getByLabel('Rename').tap()
     await page.getByRole('textbox').fill('لغة عربية')
-    await page.getByText('Save').tap()
+    await page.getByRole('button',{name:'Save',exact:true}).tap()
     await expect(page.locator('.body')).toHaveText('لغة عربية')
   })
 })

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Action } from './Neuron'
 import { types, type Details } from './storage'
 
-export function Editor({ kind, data, count, connections, entries, close, commit }: {
+export function Editor({ busy, error, kind, data, count, connections, entries, close, commit }: {
+  busy:boolean; error:string
   entries: number
   connections: number
   kind: Action['kind']; data?: Details; count: number; close: () => void; commit: (details: Details) => void
@@ -22,7 +23,7 @@ export function Editor({ kind, data, count, connections, entries, close, commit 
     return () => el.close()
   }, [])
 
-  return <dialog ref={dialog} aria-labelledby="title" onCancel={close}>
+  return <dialog ref={dialog} aria-labelledby="title" onCancel={e=>{ e.preventDefault(); close() }}>
     <form onSubmit={e => {
       e.preventDefault()
       if (deleting) return commit(data!)
@@ -47,9 +48,10 @@ export function Editor({ kind, data, count, connections, entries, close, commit 
         {book && <input name="author" dir="auto" defaultValue={creating ? '' : data?.author}
           placeholder="Author name" aria-label="Author name" autoComplete="off" required pattern=".*\S.*" />}
       </>}
+      {error && <p role="alert" style={{position:'static'}}>Operation cancelled. {error}</p>}
       <footer>
-        <button type="button" onClick={close}>Cancel</button>
-        <button className="primary">{deleting ? 'Delete' : creating ? 'Create' : 'Save'}</button>
+        <button disabled={busy} type="button" onClick={close}>Cancel</button>
+        <button disabled={busy} className="primary">{deleting ? 'Delete' : creating ? 'Create' : 'Save'}</button>
       </footer>
     </form>
   </dialog>

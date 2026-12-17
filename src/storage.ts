@@ -15,12 +15,12 @@ export type NeuronRecord = Details & {
   id: string; position: Point; parentId: string | null; collapsed: boolean
 } & Learning
 export type Synapse = { id: string; source: string; target: string; explanation?: string }
-type Snapshot = { neurons: NeuronRecord[]; viewport?: Point & { zoom: number }; synapses?: Synapse[]; entries?: Entry[] }
+export type Snapshot = { neurons: NeuronRecord[]; viewport?: Point & { zoom: number }; synapses?: Synapse[]; entries?: Entry[] }
 const legacyKey = 'synapse.canvas.v1'
 const key = 'synapse.canvas.v2'
 
 function validPoint(p: Point) {
-  return p && Number.isFinite(p.x) && Number.isFinite(p.y)
+  return p && Object.keys(p).every(k => ['x','y','zoom'].includes(k)) && Number.isFinite(p.x) && Number.isFinite(p.y)
 }
 
 // A single parent ID encodes the edge. Every chain must terminate at a root.
@@ -36,7 +36,7 @@ function validate(nodes: NeuronRecord[], synapses: Synapse[] = [], entries?: Ent
         (node.purpose !== undefined && typeof node.purpose !== 'string') ||
         (node.author !== undefined && typeof node.author !== 'string') ||
         !node.id || typeof node.id !== 'string' || typeof node.name !== 'string' ||
-        !validPoint(node.position) || typeof node.collapsed !== 'boolean' ||
+        !validPoint(node.position) || Object.hasOwn(node.position, "zoom") || typeof node.collapsed !== 'boolean' ||
         (node.type === 'book' && typeof node.author !== 'string') ||
         (node.type === 'root' ? node.parentId !== null :
           !Object.hasOwn(types, node.type) || typeof node.parentId !== 'string')) {
@@ -71,8 +71,7 @@ function validate(nodes: NeuronRecord[], synapses: Synapse[] = [], entries?: Ent
 }
 
 
-type Originals = { v1: string | null; v2: string | null }
-type Loaded = Snapshot & { originals?: Originals; failed?: string }
+export type Originals = { v1: string | null; v2: string | null }
 
 function parse(raw: string): Snapshot {
   const value = JSON.parse(raw)
@@ -91,86 +90,40 @@ function legacyShape(n: NeuronRecord) {
     validPoint(n.position) && Object.keys(n).every(k => ['id','name','position'].includes(k))
 }
 
-// Keep the exact strings. A failed or interrupted write must leave both inputs untouched.
-function backup(originals: Originals) {
-  const value = JSON.stringify(originals)
-  const prefix = 'synapse.backup.pre-repair.'
-  for (let i = 0; i < localStorage.length; i++) {
-    const name = localStorage.key(i)
-    if (name?.startsWith(prefix) && localStorage.getItem(name) === value) return
-  }
-  const name = prefix + crypto.randomUUID()
-  localStorage.setItem(name, value)
-  if (localStorage.getItem(name) !== value) throw Error('Backup verification failed')
+export function decode(raw: string): Snapshot {
+  const data = parse(raw)
+  validate(data.neurons, data.synapses, data.entries)
+  return data
 }
 
-function describe(error: unknown) {
-  if (error instanceof SyntaxError) return 'Invalid saved JSON'
+export function originals(): Originals {
+  return { v2: localStorage.getItem(key), v1: localStorage.getItem(legacyKey) }
+}
+
+// Phase 1 and the interrupted Phase 2 upgrade can both contain untyped roots.
+export function migrate({ v1, v2 }: Originals): Snapshot {
+  const raw = v2 ?? v1
+  if (raw === null) return { neurons: [] }
+  const snapshot = parse(raw)
+  if (v2 === null || snapshot.neurons.some(legacyShape)) {
+    if (v1 === null) throw Error('Cannot confirm the parent of an untyped neuron')
+    const legacy = parse(v1).neurons
+    const ids = new Set(legacy.map(n => n.id))
+    if (!legacy.every(legacyShape) || ids.size !== legacy.length) throw Error('Invalid Phase 1 canvas')
+    snapshot.neurons = snapshot.neurons.map(n => {
+      if (!legacyShape(n)) return n
+      if (!ids.has(n.id)) throw Error('Unrecognized untyped neuron')
+      return { ...n, type: 'root', parentId: null, collapsed: false }
+    })
+  }
+  validate(snapshot.neurons, snapshot.synapses, snapshot.entries)
+  return snapshot
+}
+
+export function describe(error: unknown) {
+  if (error instanceof SyntaxError) return 'Invalid JSON'
   if (error instanceof DOMException) return 'Browser storage error (' + error.name + ')'
   return error instanceof Error ? error.message : 'Storage unavailable'
-}
-
-export function loadCanvas(): Loaded {
-  let originals: Originals | undefined
-  try {
-    const v2 = localStorage.getItem(key)
-    const v1 = localStorage.getItem(legacyKey)
-    originals = { v1, v2 }
-    const raw = v2 ?? v1
-    if (raw === null) return { neurons: [], originals }
-    const snapshot = parse(raw)
-    const { neurons } = snapshot
-    // During a live upgrade the old in-memory nodes can be saved under the new key.
-    // Match legacy records by ID against v1 before assigning root semantics.
-    if (v2 === null || neurons.some(legacyShape)) {
-      backup(originals)
-      if (v1 === null) throw Error('Cannot confirm the parent of an untyped neuron')
-      const legacy = parse(v1).neurons
-      const ids = new Set(legacy.map(n => n.id))
-      if (!legacy.every(legacyShape) || ids.size !== legacy.length) throw Error('Invalid Phase 1 canvas')
-      snapshot.neurons = neurons.map(n => {
-        if (!legacyShape(n)) return n
-        if (!ids.has(n.id)) throw Error('Unrecognized untyped neuron')
-        return { ...n, type: 'root', parentId: null, collapsed: false }
-      })
-    }
-    validate(snapshot.neurons, snapshot.synapses, snapshot.entries)
-    return { ...snapshot, originals }
-  } catch (error) {
-    return { neurons: [], originals, failed: describe(error) }
-  }
-}
-
-export function saveCanvas(snapshot: Snapshot, expected: Originals): string | undefined {
-  try {
-    const next = JSON.stringify(snapshot)
-    const parsed = parse(next)
-    validate(parsed.neurons, parsed.synapses, parsed.entries)
-    const current = localStorage.getItem(key)
-    if (current !== expected.v2 || (current === null && localStorage.getItem(legacyKey) !== expected.v1)) {
-      throw Error('Saved canvas changed in another tab')
-    }
-    if (next === current) return
-    // Extend v2 lazily, verifying a byte-for-byte backup for each new collection.
-    if (current !== null) {
-      const previous = parse(current)
-      // Absence means Unspecified. Back up before the first explicit learning detail.
-      const hasLearning = (n: NeuronRecord) => n.learningState !== undefined || n.purpose !== undefined
-      if (!previous.neurons.some(hasLearning) && parsed.neurons.some(hasLearning)) backup(expected)
-      for (const field of ['synapses','entries'] as const) {
-        if (previous[field] === undefined && parsed[field] !== undefined) backup(expected)
-        if (previous[field] !== undefined && parsed[field] === undefined) {
-          throw Error('Refusing to discard saved ' + field)
-        }
-      }
-    }
-    if (localStorage.getItem(key) !== current) throw Error('Saved canvas changed in another tab')
-    localStorage.setItem(key, next)
-    if (localStorage.getItem(key) !== next) throw Error('Could not verify the saved canvas')
-    expected.v2 = next
-  } catch (error) {
-    return describe(error)
-  }
 }
 
 export function previewLegacy(raw: string): Snapshot | undefined {

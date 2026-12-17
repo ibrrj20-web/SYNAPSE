@@ -1,0 +1,38 @@
+.memory { width:min(470px,94vw); max-height:92dvh; padding:24px 26px; background:#131616 }
+.memory header,.memory .point-actions { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.memory h2 { font-size:21px; margin:0; line-height:1.35 }
+.memory h2 small { display:block; font-size:16px; text-align:left; margin-top:3px; font-weight:400; color:#b9bdb8 }
+.memory h3 { font-weight:500; margin-bottom:4px }
+.memory p,.memory .confirm,.startup p { color:#b8bfba; font-size:14px; line-height:1.55; margin:12px 0 }
+.memory fieldset { border:0; margin:0; padding:0; min-width:0 }
+.memory dl { display:grid; grid-template-columns:1fr auto; gap:12px; padding:17px 0; margin:0; border-bottom:1px solid #303532; font-size:14px }
+.memory dt { color:#b8bfba }
+.memory dd { text-align:right; font-variant-numeric:tabular-nums; margin:0 }
+.memory button { display:flex; align-items:center; justify-content:center; border-radius:12px; font-size:14px; min-height:42px; padding:0 12px }
+.memory header button { width:42px; font-size:24px }
+.memory header { margin-bottom:12px }
+.memory dd,.memory section p { unicode-bidi: isolate; direction:ltr }
+.memory button:not(.primary):hover { background:#242926 }
+.memory button:disabled { opacity:.45; cursor:default }
+.memory .memory-actions>button { width:100%; justify-content:space-between; padding:10px 3px; border-top:1px solid #303532; border-radius:0; min-height:50px; font-size:16px }
+.memory .memory-actions>button span { color:#c1c8c2 }
+.memory .warning,.memory .memory-error,.memory .verify p { color:#e1b49b }
+.memory .memory-error { position:static; margin:15px 0; font-size:14px; overflow-wrap:anywhere }
+.memory .verify,.memory section { border-top:1px solid #303532; padding:14px 0 2px }
+.memory section strong { font-size:15px; font-weight:500 }
+.memory section p { margin:5px 0 }
+.memory .point-actions,.memory footer { margin:6px 0; justify-content:flex-end }
+.memory .point-actions button:last-child,.memory .verify button,.memory fieldset>button { color:#e2bd9f; background:#25211f }
+.memory .confirm { display:flex; gap:12px; align-items:center; color:#eeeee7 }
+.memory .confirm input { width:18px; height:18px; flex:none }
+.local-state { position:absolute; right:28px; bottom:44px; font-size:12px; color:#aab0ab; pointer-events:none }
+.loading { display:grid; place-items:center; height:100dvh; color:#b8bfba }
+.startup { max-width:min(520px,90vw); z-index:20; max-height:80dvh; overflow:auto; margin:auto }
+@media(max-width:730px) {
+  .dock { gap:0; padding:4px }
+  .dock i { display:none }
+  .dock button { width:min(44px,11.65vw) }
+  .local-state { top:26px; right:16px; bottom:auto }
+  .memory { padding:18px }
+  .memory dl { font-size:13px; gap:9px }
+}

@@ -16,8 +16,8 @@ export function StateMark({state}: {state: State}) {
   </i>
 }
 
-export function LearningDetails({ data, change, close, error }: {
-  data: Omit<NeuronRecord, 'id'|'position'>; change: (value: Learning) => void
+export function LearningDetails({ phase, data, change, close, error }: {
+  phase:string; data: Omit<NeuronRecord, 'id'|'position'>; change: (value: Learning) => void
   close: () => void; error?: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -43,7 +43,7 @@ export function LearningDetails({ data, change, close, error }: {
       <textarea dir="auto" rows={3} value={data.purpose ?? ''} onChange={e => change({purpose:e.target.value})}/>
     </label>
     <footer>
-      {error ? <span className="save-error">{error}. Unsaved.</span> : <span>Saved automatically</span>}
+      {error ? <span className="save-error">{error}. Unsaved.</span> : <span>{phase}</span>}
       <button className="primary" onClick={close}>Done</button>
     </footer>
   </dialog>

@@ -1,3 +1,4 @@
+import { saved, record, inject, failWrites } from './db'
 import { expect, test, type Page } from '@playwright/test'
 
 const key = 'synapse.canvas.v2'
@@ -27,7 +28,6 @@ const collapsed = {
 const button = (page:Page,name:string) => page.getByRole('button',{name,exact:true})
 const compass = (page:Page) => page.getByRole('button',{name:/Where am I/})
 const node = (p:Page,id:string) => p.locator('.react-flow__node[data-id="'+id+'"]')
-const saved = (p:Page) => p.evaluate(k=>localStorage.getItem(k),key)
 const shot = async (page:Page,name:string) => {
   await page.mouse.move(0,0)
   await page.screenshot({path:'screenshots/'+name+'.png'})
@@ -74,7 +74,7 @@ test.describe('Knowledge Compass',()=>{
     expect(data.synapses).toEqual(original.synapses)
     expect(data.entries).toEqual(original.entries)
     expect(data.neurons.map((n:any)=>n.position)).toEqual(original.neurons.map(n=>n.position))
-    const backup = await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('synapse.backup.')).map(k=>JSON.parse(localStorage.getItem(k)!).v2))
+    const backup = [(await record(page,"migration")).legacy.v2]
     expect(backup).toEqual([before])
     await page.reload()
     await details(page,'c')
@@ -170,18 +170,13 @@ test.describe('Knowledge Compass',()=>{
     await setup(page)
     await details(page,'b')
     const before = await saved(page)
-    await page.evaluate(()=>{
-      const write = Storage.prototype.setItem
-      Storage.prototype.setItem = function(k,v) {
-        if (k.startsWith('synapse.backup.')) throw new DOMException('full','QuotaExceededError')
-        write.call(this,k,v)
-      }
-    })
+    await failWrites(page)
     await page.locator('input[value=planned]').check()
     await expect(page.locator('.save-error')).toContainText('QuotaExceededError')
     expect(await saved(page)).toBe(before)
     const newer = JSON.stringify(marked)
-    await page.evaluate(([key,value])=>localStorage.setItem(key,value),[key,newer])
+    await page.evaluate(()=>sessionStorage.setItem('retry','yes'))
+    await inject(page,newer)
     await page.locator('textarea').fill('Unsaved')
     await expect(page.locator('.save-error')).toContainText('another tab')
     expect(await saved(page)).toBe(newer)
@@ -195,7 +190,7 @@ test.describe('Knowledge Compass',()=>{
     await expect(node(page,'b')).toBeVisible()
     for (const invalid of [{learningState:'automatic'},{purpose:123},{learningState:null}]) {
       const raw = JSON.stringify({...original,neurons:original.neurons.map(n=>({...n,...invalid}))})
-      await page.evaluate(([k,v])=>localStorage.setItem(k,v),[key,raw])
+      await inject(page,raw)
       await page.reload()
       await expect(page.getByRole('alert')).toContainText('Saving is disabled')
       expect(await saved(page)).toEqual(raw)
