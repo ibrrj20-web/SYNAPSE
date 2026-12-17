@@ -4,7 +4,8 @@ export type Details = { name: string; type: 'root' | keyof typeof types; author?
 export type NeuronRecord = Details & {
   id: string; position: Point; parentId: string | null; collapsed: boolean
 }
-type Snapshot = { neurons: NeuronRecord[]; viewport?: Point & { zoom: number } }
+export type Synapse = { id: string; source: string; target: string; explanation?: string }
+type Snapshot = { neurons: NeuronRecord[]; viewport?: Point & { zoom: number }; synapses?: Synapse[] }
 const legacyKey = 'synapse.canvas.v1'
 const key = 'synapse.canvas.v2'
 
@@ -13,7 +14,7 @@ function validPoint(p: Point) {
 }
 
 // A single parent ID encodes the edge. Every chain must terminate at a root.
-function validate(nodes: NeuronRecord[]) {
+function validate(nodes: NeuronRecord[], synapses: Synapse[] = []) {
   const byId = new Map(nodes.map(n => [n.id, n]))
   if (byId.size !== nodes.length) throw Error('Duplicate neuron')
   const checked = new Set<string>()
@@ -39,6 +40,21 @@ function validate(nodes: NeuronRecord[]) {
     }
     path.forEach(id => checked.add(id))
   }
+  if (!Array.isArray(synapses)) throw Error('Invalid synapse list')
+  const ids = new Set<string>()
+  const pairs = new Set<string>()
+  for (const link of synapses) {
+    if (!link || typeof link.id !== 'string' || !link.id || ids.has(link.id) ||
+        !byId.has(link.source) || !byId.has(link.target) || link.source === link.target ||
+        (link.explanation !== undefined && typeof link.explanation !== 'string') ||
+        Object.keys(link).some(k => !['id','source','target','explanation'].includes(k))) {
+      throw Error('Invalid synapse or missing endpoint')
+    }
+    const pair = JSON.stringify([link.source, link.target].sort())
+    if (pairs.has(pair)) throw Error('Duplicate synapse')
+    ids.add(link.id)
+    pairs.add(pair)
+  }
 }
 
 
@@ -47,7 +63,7 @@ type Loaded = Snapshot & { originals?: Originals; failed?: string }
 
 function parse(raw: string): Snapshot {
   const value = JSON.parse(raw)
-  if (!Array.isArray(value?.neurons) || Object.keys(value).some(k => k !== 'neurons' && k !== 'viewport')) {
+  if (!Array.isArray(value?.neurons) || Object.keys(value).some(k => !['neurons','viewport','synapses'].includes(k))) {
     throw Error('Unsupported canvas format')
   }
   const view = value.viewport
@@ -105,7 +121,7 @@ export function loadCanvas(): Loaded {
         return { ...n, type: 'root', parentId: null, collapsed: false }
       })
     }
-    validate(snapshot.neurons)
+    validate(snapshot.neurons, snapshot.synapses)
     return { ...snapshot, originals }
   } catch (error) {
     return { neurons: [], originals, failed: describe(error) }
@@ -115,12 +131,22 @@ export function loadCanvas(): Loaded {
 export function saveCanvas(snapshot: Snapshot, expected: Originals): string | undefined {
   try {
     const next = JSON.stringify(snapshot)
-    validate(parse(next).neurons)
+    const parsed = parse(next)
+    validate(parsed.neurons, parsed.synapses)
     const current = localStorage.getItem(key)
     if (current !== expected.v2 || (current === null && localStorage.getItem(legacyKey) !== expected.v1)) {
       throw Error('Saved canvas changed in another tab')
     }
     if (next === current) return
+    // Extend v2 lazily. Preserve the pre-synapse snapshot before the first write.
+    if (current !== null) {
+      const previous = parse(current)
+      if (previous.synapses === undefined && parsed.synapses !== undefined) backup(expected)
+      if (previous.synapses !== undefined && parsed.synapses === undefined) {
+        throw Error('Refusing to discard saved synapses')
+      }
+    }
+    if (localStorage.getItem(key) !== current) throw Error('Saved canvas changed in another tab')
     localStorage.setItem(key, next)
     if (localStorage.getItem(key) !== next) throw Error('Could not verify the saved canvas')
     expected.v2 = next
@@ -132,7 +158,7 @@ export function saveCanvas(snapshot: Snapshot, expected: Originals): string | un
 export function previewLegacy(raw: string): Snapshot | undefined {
   try {
     const snapshot = parse(raw)
-    if (!snapshot.neurons.every(legacyShape)) return
+    if (snapshot.synapses !== undefined || !snapshot.neurons.every(legacyShape)) return
     snapshot.neurons = snapshot.neurons.map(n => ({ ...n, type: 'root', collapsed: false, parentId: null }))
     validate(snapshot.neurons)
     return snapshot

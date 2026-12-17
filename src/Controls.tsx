@@ -1,4 +1,5 @@
 const paths = {
+  'Connect neurons': 'M7 15C12 15 12 9 17 9M7 16a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0M22.6 8A2.8 2.8 0 1 1 17 8a2.8 2.8 0 0 1 5.6 0',
   'Collapse branch': 'M5 7l7 6 7-6M5 17h14',
   'Expand branch': 'M5 5l7 6 7-6M5 13l7 6 7-6',
   Select: 'M4 3l16 7-7 2.6L10 20z',
@@ -44,7 +45,7 @@ export function Seed({ add }: { add: () => void }) {
       </g>
       <path fill="currentColor" stroke="none" d="M-28-17Q-26-25-45-55Q-25-26-13-31M4-33Q14-34 27-54Q15-34 21-26M32-11Q35-4 65-14Q33-1 32 6M28 18Q24 28 54 46Q24 32 16 31M-4 33Q-14 34-22 64Q-16 31-23 26M-33 0Q-33 6-69 21Q-37 10-30 16"/>
       {[[ -97,-103],[-58,-104],[81,-114],[103,-89],[147,-26],[113,-42],[117,102],[108,64],[-58,118],[-72,99],[-143,48],[-119,17]].map(([x,y]) =>
-        <circle key={x} cx={x} cy={y} r="2" fill="currentColor" stroke="none"/>)}
+        <circle key={x + ',' + y} cx={x} cy={y} r="2" fill="currentColor" stroke="none"/>)}
     </svg>
     <Control icon="Add neuron" onClick={add}/>
   </div>

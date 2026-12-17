@@ -62,6 +62,41 @@ button:focus-visible, input:focus-visible, .react-flow__node:focus-visible {
 .selected .soma { fill: #1c201f; stroke: #f3f4ec; stroke-width: 1.65 }
 .body .react-flow__handle { opacity: 0; left: 50%; top: 50%; transform: translate(-50%,-50%); pointer-events: none }
 .branch { fill: none; stroke: #8f968f; stroke-width: 1.2; vector-effect: non-scaling-stroke; pointer-events: none }
+.react-flow__nodes { isolation: isolate; z-index: 2 }
+.thread, .thread-hit { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round }
+.thread { stroke: #c28c67; stroke-width: 1.55; pointer-events: none }
+.thread-hit { stroke: transparent; stroke-width: 26; pointer-events: stroke; cursor: pointer }
+.pan .thread-hit, .connect .thread-hit { pointer-events: none }
+.react-flow__edge:is(:hover,:focus-visible) .thread { stroke: #efb995; stroke-width: 2.3 }
+.thread-preview { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; opacity: .8 }
+.thread-preview .thread { stroke-dasharray: 5 5 }
+.connect .react-flow__node { cursor: crosshair; pointer-events: auto !important; touch-action: none }
+.connect .connection-source .soma, .connect .react-flow__node:hover .soma { stroke: #d69c75; fill: #221c19 }
+.dock [aria-label="Connect neurons"][aria-pressed=true] { background: #d6a788 }
+.connect-hint {
+  position: absolute; bottom: max(102px, calc(env(safe-area-inset-bottom) + 72px)); left: 50%;
+  transform: translateX(-50%); width: max-content; max-width: 94vw;
+  background: #161818; color: #e3c3ae; display: flex; align-items: center;
+  padding-left: 17px; border-radius: 24px; font-size: 14px; z-index: 10;
+}
+.connect-hint button { font-size: 22px; width: 44px; height: 44px; flex: none }
+.synapse-editor { width: min(430px,94vw) }
+.synapse-editor h2 { margin-bottom: 12px }
+.endpoints { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; overflow-wrap: anywhere }
+.endpoints svg { flex: none; fill: #c28c67 }
+.synapse-editor label { font-size: 14px }
+.synapse-editor label span { color: #a7aaa5 }
+.synapse-editor textarea {
+  display: block; width: 100%; resize: vertical; background: #0c0e0e; font: 16px/1.55 "Segoe UI", Arial, sans-serif;
+  border: 1px solid #505350; border-radius: 10px; color: inherit; padding: 12px; margin-top: 9px;
+  unicode-bidi: plaintext;
+}
+.synapse-editor textarea:focus-visible { outline: 1px solid #c28c67 }
+.synapse-editor .remove { margin-right: auto; color: #deb195 }
+@media(max-width: 380px) {
+  .synapse-editor footer button { padding: 0 11px }
+  .synapse-editor { padding: 17px }
+}
 .body.child {
   width: 170px; min-height: 100px; padding: 24px 23px;
   font-size: 16px; align-content: center; gap: 3px;

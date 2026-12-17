@@ -9,7 +9,7 @@ export function indexBranches(nodes: NeuronNode[]) {
     if (!parentId) continue
     if (!children.has(parentId)) children.set(parentId, [])
     children.get(parentId)!.push(id)
-    edges.push({ id, source: parentId, target: id, type: 'branch', selectable: false, focusable: false })
+    edges.push({ id: 'branch-' + id, source: parentId, target: id, type: 'branch', selectable: false, focusable: false })
   }
 
   function descendants(ids: string[]) {
@@ -27,6 +27,7 @@ export function indexBranches(nodes: NeuronNode[]) {
 
   const hidden = descendants(nodes.filter(n => n.data.collapsed).map(n => n.id))
   return {
+    hidden,
     descendants,
     edges: edges.filter(edge => !hidden.has(edge.target)),
     display: nodes.map(n => ({

@@ -5,9 +5,11 @@ import { Actions, Branch, Neuron, type Action, type NeuronNode } from './Neuron'
 import { Editor } from './Editor'
 import { downloadOriginals, loadCanvas, previewLegacy, saveCanvas, type NeuronRecord, type Details } from './storage'
 import { fittedView, indexBranches, place } from './hierarchy'
+import { SynapseEditor, Thread, useConnection } from './Synapses'
+import type { Synapse } from './storage'
 
 const nodeTypes = { neuron: Neuron }
-const edgeTypes = { branch: Branch }
+const edgeTypes = { branch: Branch, synapse: Thread }
 function makeNode({ id, position, ...data }: NeuronRecord): NeuronNode {
   return { id, type: 'neuron', position, data, ariaLabel: [data.name, data.author].filter(Boolean).join(', ') }
 }
@@ -22,17 +24,30 @@ export default function App() {
   const [failed, setFailed] = useState(initial.failed)
   const [action, edit] = useState<Action | null>(null)
   const [pan, setPan] = useState(false)
+  const [synapses, setSynapses] = useState(initial.synapses)
+  const [editing, setEditing] = useState<string>()
+  const links = synapses ?? []
+  const link = links.find(s => s.id === editing)
+  const connection = useConnection(nodes, links, s => setSynapses([...links, s]))
   const flow = useReactFlow<NeuronNode>()
   const target = nodes.find(n => n.id === action?.id)
   const tree = useMemo(() => indexBranches(nodes), [nodes])
   const subtree = target && action?.kind === 'delete' ? tree.descendants([target.id]) : new Set<string>()
+  const removed = (id: string) => id === target?.id || subtree.has(id)
+  const attached = (s: Synapse) => removed(s.source) || removed(s.target)
+  const names = new Map(nodes.map(n => [n.id, n.data.name]))
+  const threads = links.filter(s => !tree.hidden.has(s.source) && !tree.hidden.has(s.target))
+    .map(({ id, source, target }) => ({
+      id: 'synapse-' + id, source, target, type: 'synapse', selectable: false,
+      focusable: !connection.active && !pan, ariaLabel: 'Synapse between ' + names.get(source) + ' and ' + names.get(target)
+    }))
   const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220
 
   useEffect(() => {
     if (initial.failed || !expected.current || nodes.some(n => n.dragging)) return
-    setFailed(saveCanvas({ viewport, neurons: nodes.map(({ id, position, data }) =>
+    setFailed(saveCanvas({ viewport, synapses, neurons: nodes.map(({ id, position, data }) =>
       ({ id, position, ...data })) }, expected.current))
-  }, [initial, nodes, viewport])
+  }, [initial, nodes, viewport, synapses])
 
   function closeEditor(id = target?.id) {
     edit(null)
@@ -54,7 +69,8 @@ export default function App() {
         void flow.setCenter(position.x, position.y, { zoom: flow.getZoom(), duration })
       }
     } else if (action?.kind === 'delete') {
-      setNodes(nodes.filter(n => n !== target && !subtree.has(n.id)))
+      setNodes(nodes.filter(n => !removed(n.id)))
+      setSynapses(synapses?.filter(s => !attached(s)))
       closeEditor('')
     } else {
       setNodes(nodes.map(n => n === target ? { ...n, ...makeNode({ id: n.id, position: n.position, ...n.data, ...details }) } : n))
@@ -62,36 +78,68 @@ export default function App() {
     }
   }
 
-  const add = () => edit({ kind: 'add' })
-  return <main className={pan ? 'pan' : 'select'} onKeyDown={event => {
-    if (initial.failed || action || event.target instanceof HTMLButtonElement) return
+  function mode(next: 'select' | 'pan' | 'connect') {
+    setPan(next === 'pan')
+    connection.reset(next === 'connect')
+    if (next === 'connect') setNodes(nodes.map(n => ({ ...n, selected: false })))
+  }
+  function openThread(id: string) {
+    if (!pan && !connection.active && id.startsWith('synapse-')) setEditing(id.slice(8))
+  }
+  const add = () => {
+    connection.reset()
+    edit({ kind: 'add' })
+  }
+  return <main className={connection.active ? 'connect' : pan ? 'pan' : 'select'} {...connection.handlers}
+    onKeyDown={event => {
+    if (initial.failed || action || link || event.target instanceof HTMLButtonElement) return
     const focused = (event.target as HTMLElement).closest('.react-flow__node')
+    const edge = (event.target as HTMLElement).closest('.react-flow__edge')
+    if (connection.active || edge) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        if (focused) connection.choose(focused.getAttribute('data-id')!)
+        if (edge) openThread(edge.getAttribute('data-id')!)
+      }
+      return
+    }
     const id = focused?.getAttribute('data-id') ?? nodes.find(n => n.selected)?.id
     if (!id) return
     if (event.key === 'F2' || (focused && event.key === 'Enter')) edit({ kind: 'rename', id })
     if (['Backspace', 'Delete'].includes(event.key)) edit({ kind: 'delete', id })
   }}>
     <Actions.Provider value={request => {
-      if (initial.failed) return
+      if (initial.failed || connection.active) return
       if (request.kind !== 'toggle') return edit(request)
       setNodes(current => current.map(n => n.id === request.id ?
         { ...n, data: { ...n.data, collapsed: !n.data.collapsed } } : n))
     }}>
-      <ReactFlow<NeuronNode> nodes={tree.display} edges={tree.edges} edgeTypes={edgeTypes} edgesReconnectable={false}
+      <ReactFlow<NeuronNode> nodes={tree.display.map(n => n.id === connection.source ?
+        { ...n, className: 'connection-source' } : n)}
+        edges={[...tree.edges, ...threads]} edgeTypes={edgeTypes} edgesReconnectable={false}
+        elevateEdgesOnSelect={false}
+        onEdgeClick={(_, edge) => openThread(edge.id)}
         nodeTypes={nodeTypes} nodeOrigin={[0.5, 0.5]}
         onNodesChange={onNodesChange} defaultViewport={viewport}
         onMoveEnd={(_, next) => setViewport(next)} minZoom={0.05} maxZoom={3}
-        nodesConnectable={false} nodesDraggable={!pan && !initial.failed} elementsSelectable={!pan && !initial.failed}
+        nodesConnectable={false} nodesDraggable={!pan && !initial.failed && !connection.active}
+        elementsSelectable={!pan && !initial.failed && !connection.active}
         panOnDrag zoomOnDoubleClick={false} deleteKeyCode={null} multiSelectionKeyCode={null}
-        selectionKeyCode={null} proOptions={{ hideAttribution: true }} />
+        selectionKeyCode={null} proOptions={{ hideAttribution: true }}>
+        {connection.line}
+      </ReactFlow>
     </Actions.Provider>
     <Wordmark/>
     {!initial.failed && !nodes.length && <Seed add={add}/>}
+    {connection.active && <div className="connect-hint" role="status">{connection.hint}
+      <button aria-label="Cancel connection" onClick={() => connection.reset()}>×</button>
+    </div>}
     <div className="tools dock" role="group" aria-label="Canvas tools">
-      <Control icon="Select" pressed={!pan} onClick={() => setPan(false)}/>
-      <Control icon="Pan" pressed={pan} onClick={() => setPan(true)}/>
+      <Control icon="Select" pressed={!pan && !connection.active} onClick={() => mode('select')}/>
+      <Control icon="Pan" pressed={pan} onClick={() => mode('pan')}/>
       <i/>
       {!initial.failed && <Control icon="Add neuron" onClick={add}/>}
+      {!initial.failed && <Control icon="Connect neurons" pressed={connection.active}
+        onClick={() => mode(connection.active ? 'select' : 'connect')}/>}
       <Control icon="Fit view" onClick={() => flow.setViewport(nodes.length ?
         fittedView(tree.display, innerWidth, innerHeight) : { x: 0, y: 0, zoom: 1 }, { duration })}/>
     </div>
@@ -107,6 +155,17 @@ export default function App() {
         <button onClick={() => location.reload()}>Retry</button>
       </div>}
     </div>}
-    {action && <Editor kind={action.kind} data={target?.data} count={subtree.size} close={() => closeEditor()} commit={commit}/>}
+    {action && <Editor kind={action.kind} data={target?.data} count={subtree.size}
+      connections={links.filter(attached).length} close={() => closeEditor()} commit={commit}/>}
+    {link && <SynapseEditor link={link} from={names.get(link.source)!} to={names.get(link.target)!}
+      close={() => setEditing(undefined)}
+      save={text => {
+        setSynapses(links.map(s => s === link ? { ...s, explanation: text || undefined } : s))
+        setEditing(undefined)
+      }}
+      remove={() => {
+        setSynapses(links.filter(s => s !== link))
+        setEditing(undefined)
+      }}/>}
   </main>
 }
