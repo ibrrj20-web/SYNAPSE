@@ -10,6 +10,13 @@
   "type": "module",
   "dependencies": {
     "@xyflow/react": "^13.1.0",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.44.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

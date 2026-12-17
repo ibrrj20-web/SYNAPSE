@@ -1,0 +1,75 @@
+.notebook {
+  position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: none;
+  margin: 0; border: 0; border-radius: 0; padding: 0; background: #090b0b; overflow-y: auto;
+  color: #edeee8; --soft: #aaaea9; --rule: #2a2e2d; --accent: #d6a788;
+}
+.paper { width: min(880px, 90%); margin: auto; padding: max(26px, env(safe-area-inset-top)) 0 100px }
+.notebook button { border-radius: 8px; min-height: 40px; font-size: 14px }
+.notebook button:disabled { opacity: .46; cursor: default }
+.notebook button:not(:disabled):hover { color: white; background: #202423 }
+.notebook .primary { padding: 0 19px; border-radius: 32px; min-height: 42px; font-weight: 500 }
+.notebook .primary:not(:disabled):hover { color: #111; background: white }
+.notebook-bar, .notebook header, .line, .entry-row { display: flex; align-items: center; justify-content: space-between; gap: 16px }
+.notebook-bar, .line { color: var(--soft); font-size: 14px }
+.return { display: flex; gap: 10px; padding-right: 6px }
+.return span { font-size: 22px }
+.save-state { font-size: 13px }
+.notebook header { margin: clamp(32px,7vh,78px) 0 44px; align-items: end }
+.notebook header > div { min-width: 0; overflow-wrap: anywhere }
+.notebook h1 { margin: 0; font-size: clamp(32px,4vw,46px); line-height: 1.25; font-weight: 500; letter-spacing: -.02em }
+.notebook header p { font-size: 18px; color: var(--soft); margin: 8px 0 0 }
+.notebook input { border: none; border-radius: 0; padding: 10px 0; margin: 0; background: transparent; min-width: 0 }
+.notebook input::placeholder { color: #959b96 }
+.notebook .local-search { display: flex; gap: 9px; align-items: center; color: var(--soft); border-bottom: 1px solid #444945; width: 215px; flex: none }
+.local-search input { font-size: 15px; color: #eeeee7 }
+.local-search svg, .formats svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+.notebook nav { display: grid; grid-template-columns: repeat(4,1fr); border-bottom: 1px solid var(--rule) }
+.notebook nav button { color: var(--soft); padding: 10px 3px 17px; gap: 5px; font-size: 16px; position: relative; border-radius: 0 }
+.notebook nav span { font-size: 15px; color: var(--soft) }
+.notebook nav [aria-current] { color: #fff }
+.notebook nav [aria-current] span { color: var(--accent) }
+.notebook nav [aria-current]::after { content: ""; position: absolute; bottom: -1px; width: 86%; height: 2px; background: var(--accent) }
+.line { min-height: 80px; padding: 15px 0 }
+.blank { padding-top: 4vh; text-align: center; display: grid; justify-items: center }
+.blank svg { width: 34px; height: 34px; stroke-width: 1.1; color: var(--soft) }
+.blank p { color: var(--soft); margin: 13px 0 24px }
+.notebook article { padding: 24px 0 34px; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere }
+.notebook article:first-of-type { padding-top: 6px }
+.entry-actions, .formats { display: flex; gap: 2px; color: var(--soft) }
+.entry-actions button, .formats button { width: 40px }
+.entry-actions svg { width: 18px }
+.entry-name h2 { margin: 0; font-size: 23px; font-weight: 500 }
+.entry-name small, .matches small { color: var(--accent) }
+.prose { font: 20px/1.85 Georgia, 'Segoe UI', serif; color: #e1e2db; overflow-wrap: anywhere; white-space: pre-wrap }
+.prose p, .prose ul, .prose ol { margin: .78em 0 }
+.prose p:empty { min-height: 1.85em }
+.prose li p { margin: 0 }
+.prose li::marker { color: var(--accent) }
+.prose h3 { font: 600 22px/1.5 'Segoe UI',sans-serif; margin: 1em 0 .35em }
+.prose p[dir=auto], .prose h3[dir=auto] { text-align: start }
+.citation { display: flex; gap: 18px; color: var(--soft); font-size: 15px; flex-wrap: wrap }
+.citation bdi { overflow-wrap: anywhere }
+.notebook .storage-error { position: sticky; top: 0; z-index: 5; background: #2d211a; padding: 12px; font-size: 15px }
+.storage-error button { display: inline-grid; padding: 0 10px; text-decoration: underline }
+.notebook .entry-title { font-size: 26px; padding: 14px 0 }
+.formats { border-block: 1px solid var(--rule); padding: 4px 0 }
+.formats button[aria-pressed=true] { background: #342920; color: #e7baa0 }
+.writing .ProseMirror { min-height: 25vh; outline: none; padding: 1px 0; caret-color: var(--accent) }
+.references { border-top: 1px solid var(--rule); display: grid; grid-template-columns: 1fr 3fr; gap: 20px; padding-top: 10px }
+.references input { border-bottom: 1px solid var(--rule) }
+.draft-tip { color: var(--soft); font-size: 14px }
+.matches h2 { margin: 25px 0 10px; font-size: 15px; color: var(--soft) }
+.matches button { width: 100%; padding: 18px 8px; display: grid; justify-items: start; gap: 8px; border-bottom: 1px solid var(--rule); text-align: start; overflow-wrap: anywhere }
+.matches strong { font-size: 18px }
+.matches span { font-size: 17px; line-height: 1.6; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+@media(max-width:650px) {
+  .notebook header { display: grid; gap: 22px; margin: 32px 0 22px; grid-template-columns: minmax(0,1fr) }
+  .notebook .local-search { width: 100% }
+  .notebook nav button { font-size: clamp(11px,3.1vw,15px); grid-template-rows: 2.4em auto; padding: 4px 1px 12px }
+  .notebook nav span { font-size: 14px }
+  .entry-row { flex-direction: column; align-items: stretch; gap: 2px }
+  .entry-actions { justify-content: flex-end }
+  .entry-actions button, .formats button { width: 44px; min-height: 44px }
+  .prose { font-size: 18px }
+  .references { grid-template-columns: 1fr 1.5fr }
+}

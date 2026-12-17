@@ -1,4 +1,8 @@
 const paths = {
+  'Open notebook': 'M6 3h13v18H6q-2 0-2-2V5q0-2 2-2ZM8 3v18m3-13h5m-5 4h4',
+  'Copy entry': 'M8 8h12v13H8zM4 16V3h12',
+  'Move up': 'M12 20V4m-7 7 7-7 7 7',
+  'Move down': 'M12 4v16m-7-7 7 7 7-7',
   'Connect neurons': 'M7 15C12 15 12 9 17 9M7 16a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0M22.6 8A2.8 2.8 0 1 1 17 8a2.8 2.8 0 0 1 5.6 0',
   'Collapse branch': 'M5 7l7 6 7-6M5 17h14',
   'Expand branch': 'M5 5l7 6 7-6M5 13l7 6 7-6',

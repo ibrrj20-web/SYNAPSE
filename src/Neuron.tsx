@@ -5,7 +5,7 @@ import { Control } from './Controls'
 
 export type NeuronNode = Node<Omit<NeuronRecord, 'id' | 'position'> & { hasChildren?: boolean }, 'neuron'>
 export type Action = { kind: 'add' | 'rename' | 'delete'; id?: string }
-export const Actions = createContext<(action: Action | { kind: 'toggle'; id: string }) => void>(() => {})
+export const Actions = createContext<(action: Action | { kind: 'toggle'; id: string } | { kind: 'notebook'; id: string }) => void>(() => {})
 
 export function Branch({ sourceX: x, sourceY: y, targetX: tx, targetY: ty }: EdgeProps) {
   const dx = tx - x, dy = ty - y
@@ -17,10 +17,11 @@ export function Branch({ sourceX: x, sourceY: y, targetX: tx, targetY: ty }: Edg
 export function Neuron({ id, data, selected }: NodeProps<NeuronNode>) {
   const act = useContext(Actions)
   const rename = () => act({ kind: 'rename', id })
+  const open = () => act({ kind: 'notebook', id })
   const flip = id.charCodeAt(0) % 2 === 0
   const root = data.type === 'root'
   return <>
-    <div className={root ? 'body' : 'body child'} onDoubleClick={rename}>
+    <div className={root ? 'body' : 'body child'} onDoubleClick={open}>
       {root ? <svg viewBox="0 0 200 136" preserveAspectRatio="none" aria-hidden="true">
         <g transform={flip ? 'translate(200 0) scale(-1 1)' : undefined}>
           <path className="soma" d="M-32 35C15 47 21 9 66 10C91 11 101 13 113-19C106 15 145 3 167 26C179 39 185 44 226 22C188 47 191 54 190 70C189 93 166 102 205 130C161 104 158 123 122 124C97 125 80 110 56 157C73 117 49 132 25 107C13 95 7 84-30 100C15 76 25 51-32 35Z"/>
@@ -39,6 +40,7 @@ export function Neuron({ id, data, selected }: NodeProps<NeuronNode>) {
       <Handle type="target" position={Position.Left} isConnectable={false}/>
     </div>
     <NodeToolbar isVisible={selected} position={Position.Bottom} offset={12} className="tools context">
+      <Control icon="Open notebook" onClick={open}/>
       <Control icon="Rename" onClick={rename}/>
       <Control icon="Delete" onClick={() => act({ kind: 'delete', id })}/>
       {data.hasChildren && <Control icon={data.collapsed ? 'Expand branch' : 'Collapse branch'}

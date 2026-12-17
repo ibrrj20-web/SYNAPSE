@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Action } from './Neuron'
 import { types, type Details } from './storage'
 
-export function Editor({ kind, data, count, connections, close, commit }: {
+export function Editor({ kind, data, count, connections, entries, close, commit }: {
+  entries: number
   connections: number
   kind: Action['kind']; data?: Details; count: number; close: () => void; commit: (details: Details) => void
 }) {
@@ -33,6 +34,7 @@ export function Editor({ kind, data, count, connections, close, commit }: {
       <h2 id="title">{heading}</h2>
       {deleting ? <>
         <p dir="auto">{data?.name}</p>
+        <p>Notebook entries to delete (including drafts): {entries}</p>
         {connections > 0 && <p>This also removes {connections} linked synapse{connections === 1 ? '' : 's'}.</p>}
         {count > 0 && <p>This permanently deletes this neuron and {count} descendant{count === 1 ? '' : 's'}, including any hidden branches. This cannot be undone.</p>}
       </> : <>

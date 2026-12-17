@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { downloadJSON } from './storage'
 import { ReactFlow, useNodesState, useReactFlow } from '@xyflow/react'
 import { Control, Seed, Wordmark } from './Controls'
 import { Actions, Branch, Neuron, type Action, type NeuronNode } from './Neuron'
@@ -9,6 +10,7 @@ import { SynapseEditor, Thread, useConnection } from './Synapses'
 import type { Synapse } from './storage'
 
 const nodeTypes = { neuron: Neuron }
+const Notebook = lazy(() => import('./Notebook'))
 const edgeTypes = { branch: Branch, synapse: Thread }
 function makeNode({ id, position, ...data }: NeuronRecord): NeuronNode {
   return { id, type: 'neuron', position, data, ariaLabel: [data.name, data.author].filter(Boolean).join(', ') }
@@ -25,6 +27,10 @@ export default function App() {
   const [action, edit] = useState<Action | null>(null)
   const [pan, setPan] = useState(false)
   const [synapses, setSynapses] = useState(initial.synapses)
+  const [entries, setEntries] = useState(initial.entries)
+  const [notebookId, setNotebookId] = useState<string>()
+  const restoreFocus = useRef<string | undefined>(undefined)
+  const notebook = nodes.find(n => n.id === notebookId)
   const [editing, setEditing] = useState<string>()
   const links = synapses ?? []
   const link = links.find(s => s.id === editing)
@@ -43,11 +49,39 @@ export default function App() {
     }))
   const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220
 
-  useEffect(() => {
+  function snapshot() {
+    return { viewport, synapses, entries, neurons: nodes.map(({ id, position, data }) =>
+      ({ id, position, ...data })) }
+  }
+  function persist() {
     if (initial.failed || !expected.current || nodes.some(n => n.dragging)) return
-    setFailed(saveCanvas({ viewport, synapses, neurons: nodes.map(({ id, position, data }) =>
-      ({ id, position, ...data })) }, expected.current))
-  }, [initial, nodes, viewport, synapses])
+    setFailed(saveCanvas(snapshot(), expected.current))
+  }
+  // Save on each committed change, including edits without blur or navigation.
+  useLayoutEffect(persist, [initial, nodes, viewport, synapses, entries])
+  useLayoutEffect(() => {
+    if (!failed || initial.failed) return
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [failed, initial])
+  const download = () => downloadJSON(snapshot(), 'synapse-unsaved.json')
+  useLayoutEffect(() => {
+    if (!notebookId && restoreFocus.current) {
+      const id = restoreFocus.current
+      restoreFocus.current = undefined
+      document.querySelector<HTMLElement>('.react-flow__node[data-id="' + CSS.escape(id) + '"]')
+        ?.focus({ preventScroll: true })
+    }
+  }, [notebookId])
+  function openNotebook(id: string) {
+    restoreFocus.current = id
+    setNodes(current => current.map(n => ({ ...n, selected: n.id === id })))
+    setNotebookId(id)
+  }
 
   function closeEditor(id = target?.id) {
     edit(null)
@@ -71,6 +105,7 @@ export default function App() {
     } else if (action?.kind === 'delete') {
       setNodes(nodes.filter(n => !removed(n.id)))
       setSynapses(synapses?.filter(s => !attached(s)))
+      setEntries(entries?.filter(e => !removed(e.nodeId)))
       closeEditor('')
     } else {
       setNodes(nodes.map(n => n === target ? { ...n, ...makeNode({ id: n.id, position: n.position, ...n.data, ...details }) } : n))
@@ -91,8 +126,17 @@ export default function App() {
     edit({ kind: 'add' })
   }
   return <main className={connection.active ? 'connect' : pan ? 'pan' : 'select'} {...connection.handlers}
+    onKeyDownCapture={event => {
+      if (event.key !== 'Enter' || initial.failed || notebook || action || link || connection.active) return
+      const id = (event.target as HTMLElement).closest('.react-flow__node')?.getAttribute('data-id')
+      if (id) {
+        event.preventDefault()
+        event.stopPropagation()
+        openNotebook(id)
+      }
+    }}
     onKeyDown={event => {
-    if (initial.failed || action || link || event.target instanceof HTMLButtonElement) return
+    if (initial.failed || notebook || action || link || event.target instanceof HTMLButtonElement) return
     const focused = (event.target as HTMLElement).closest('.react-flow__node')
     const edge = (event.target as HTMLElement).closest('.react-flow__edge')
     if (connection.active || edge) {
@@ -104,11 +148,12 @@ export default function App() {
     }
     const id = focused?.getAttribute('data-id') ?? nodes.find(n => n.selected)?.id
     if (!id) return
-    if (event.key === 'F2' || (focused && event.key === 'Enter')) edit({ kind: 'rename', id })
+    if (event.key === 'F2') edit({ kind: 'rename', id })
     if (['Backspace', 'Delete'].includes(event.key)) edit({ kind: 'delete', id })
   }}>
     <Actions.Provider value={request => {
       if (initial.failed || connection.active) return
+      if (request.kind === 'notebook') return openNotebook(request.id)
       if (request.kind !== 'toggle') return edit(request)
       setNodes(current => current.map(n => n.id === request.id ?
         { ...n, data: { ...n.data, collapsed: !n.data.collapsed } } : n))
@@ -143,8 +188,10 @@ export default function App() {
       <Control icon="Fit view" onClick={() => flow.setViewport(nodes.length ?
         fittedView(tree.display, innerWidth, innerHeight) : { x: 0, y: 0, zoom: 1 }, { duration })}/>
     </div>
-    {failed && <div role="alert" className="recovery">
+    {failed && !notebook && <div role="alert" className="recovery">
       {failed}. {initial.failed ? 'Saving is disabled to protect the original data.' : 'Changes are unsaved.'}
+      {!initial.failed && <div><button onClick={persist}>Retry saving</button>
+        <button onClick={download}>Download unsaved copy</button></div>}
       {initial.failed && <div>
         {initial.originals && <button onClick={() => downloadOriginals(initial.originals!)}>Download originals</button>}
         {preview && <button onClick={() => {
@@ -156,7 +203,12 @@ export default function App() {
       </div>}
     </div>}
     {action && <Editor kind={action.kind} data={target?.data} count={subtree.size}
+      entries={entries?.filter(e => removed(e.nodeId)).length ?? 0}
       connections={links.filter(attached).length} close={() => closeEditor()} commit={commit}/>}
+    {notebook && <Suspense fallback={null}>
+      <Notebook node={notebook} entries={entries ?? []} update={setEntries} error={failed} retry={persist}
+        download={download} close={() => setNotebookId(undefined)}/>
+    </Suspense>}
     {link && <SynapseEditor link={link} from={names.get(link.source)!} to={names.get(link.target)!}
       close={() => setEditing(undefined)}
       save={text => {
