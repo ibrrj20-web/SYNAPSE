@@ -5,6 +5,7 @@ export type NeuronRecord = Details & {
   id: string; position: Point; parentId: string | null; collapsed: boolean
 }
 type Snapshot = { neurons: NeuronRecord[]; viewport?: Point & { zoom: number } }
+const legacyKey = 'synapse.canvas.v1'
 const key = 'synapse.canvas.v2'
 
 function validPoint(p: Point) {
@@ -17,12 +18,15 @@ function validate(nodes: NeuronRecord[]) {
   if (byId.size !== nodes.length) throw Error('Duplicate neuron')
   const checked = new Set<string>()
   for (const node of nodes) {
-    if (!node.id || typeof node.id !== 'string' || typeof node.name !== 'string' ||
+    if (!node || typeof node.type !== 'string' ||
+        Object.keys(node).some(k => !['id','name','position','type','parentId','collapsed','author'].includes(k)) ||
+        (node.author !== undefined && typeof node.author !== 'string') ||
+        !node.id || typeof node.id !== 'string' || typeof node.name !== 'string' ||
         !validPoint(node.position) || typeof node.collapsed !== 'boolean' ||
         (node.type === 'book' && typeof node.author !== 'string') ||
         (node.type === 'root' ? node.parentId !== null :
           !Object.hasOwn(types, node.type) || typeof node.parentId !== 'string')) {
-      throw Error('Invalid neuron')
+      throw Error('Invalid or incompatible neuron fields')
     }
     const path = new Set<string>()
     let current = node
@@ -37,27 +41,111 @@ function validate(nodes: NeuronRecord[]) {
   }
 }
 
-export function loadCanvas(): Snapshot & { failed?: boolean } {
+
+type Originals = { v1: string | null; v2: string | null }
+type Loaded = Snapshot & { originals?: Originals; failed?: string }
+
+function parse(raw: string): Snapshot {
+  const value = JSON.parse(raw)
+  if (!Array.isArray(value?.neurons) || Object.keys(value).some(k => k !== 'neurons' && k !== 'viewport')) {
+    throw Error('Unsupported canvas format')
+  }
+  const view = value.viewport
+  if (view !== undefined && (!validPoint(view) || !Number.isFinite(view.zoom) || view.zoom <= 0)) {
+    throw Error('Invalid viewport')
+  }
+  return value
+}
+
+function legacyShape(n: NeuronRecord) {
+  return n && typeof n.id === 'string' && !!n.id && typeof n.name === 'string' &&
+    validPoint(n.position) && Object.keys(n).every(k => ['id','name','position'].includes(k))
+}
+
+// Keep the exact strings. A failed or interrupted write must leave both inputs untouched.
+function backup(originals: Originals) {
+  const value = JSON.stringify(originals)
+  const prefix = 'synapse.backup.pre-repair.'
+  for (let i = 0; i < localStorage.length; i++) {
+    const name = localStorage.key(i)
+    if (name?.startsWith(prefix) && localStorage.getItem(name) === value) return
+  }
+  const name = prefix + crypto.randomUUID()
+  localStorage.setItem(name, value)
+  if (localStorage.getItem(name) !== value) throw Error('Backup verification failed')
+}
+
+function describe(error: unknown) {
+  if (error instanceof SyntaxError) return 'Invalid saved JSON'
+  if (error instanceof DOMException) return 'Browser storage error (' + error.name + ')'
+  return error instanceof Error ? error.message : 'Storage unavailable'
+}
+
+export function loadCanvas(): Loaded {
+  let originals: Originals | undefined
   try {
-    const saved = localStorage.getItem(key)
-    const raw = saved ?? localStorage.getItem('synapse.canvas.v1')
-    if (raw === null) return { neurons: [] }
-    const { neurons, viewport }: Snapshot = JSON.parse(raw)
-    if (saved === null) {
-      for (const n of neurons) Object.assign(n, { type: 'root', parentId: null, collapsed: false })
+    const v2 = localStorage.getItem(key)
+    const v1 = localStorage.getItem(legacyKey)
+    originals = { v1, v2 }
+    const raw = v2 ?? v1
+    if (raw === null) return { neurons: [], originals }
+    const snapshot = parse(raw)
+    const { neurons } = snapshot
+    // During a live upgrade the old in-memory nodes can be saved under the new key.
+    // Match legacy records by ID against v1 before assigning root semantics.
+    if (v2 === null || neurons.some(legacyShape)) {
+      backup(originals)
+      if (v1 === null) throw Error('Cannot confirm the parent of an untyped neuron')
+      const legacy = parse(v1).neurons
+      const ids = new Set(legacy.map(n => n.id))
+      if (!legacy.every(legacyShape) || ids.size !== legacy.length) throw Error('Invalid Phase 1 canvas')
+      snapshot.neurons = neurons.map(n => {
+        if (!legacyShape(n)) return n
+        if (!ids.has(n.id)) throw Error('Unrecognized untyped neuron')
+        return { ...n, type: 'root', parentId: null, collapsed: false }
+      })
     }
-    validate(neurons)
-    return { neurons, viewport: viewport && validPoint(viewport) && viewport.zoom > 0 ? viewport : undefined }
-  } catch {
-    return { neurons: [], failed: true }
+    validate(snapshot.neurons)
+    return { ...snapshot, originals }
+  } catch (error) {
+    return { neurons: [], originals, failed: describe(error) }
   }
 }
 
-export function saveCanvas(snapshot: Snapshot) {
+export function saveCanvas(snapshot: Snapshot, expected: Originals): string | undefined {
   try {
-    localStorage.setItem(key, JSON.stringify(snapshot))
-    return true
-  } catch {
-    return false
+    const next = JSON.stringify(snapshot)
+    validate(parse(next).neurons)
+    const current = localStorage.getItem(key)
+    if (current !== expected.v2 || (current === null && localStorage.getItem(legacyKey) !== expected.v1)) {
+      throw Error('Saved canvas changed in another tab')
+    }
+    if (next === current) return
+    localStorage.setItem(key, next)
+    if (localStorage.getItem(key) !== next) throw Error('Could not verify the saved canvas')
+    expected.v2 = next
+  } catch (error) {
+    return describe(error)
   }
+}
+
+export function previewLegacy(raw: string): Snapshot | undefined {
+  try {
+    const snapshot = parse(raw)
+    if (!snapshot.neurons.every(legacyShape)) return
+    snapshot.neurons = snapshot.neurons.map(n => ({ ...n, type: 'root', collapsed: false, parentId: null }))
+    validate(snapshot.neurons)
+    return snapshot
+  } catch {
+    return
+  }
+}
+
+export function downloadOriginals(originals: Originals) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(originals)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'synapse-originals.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

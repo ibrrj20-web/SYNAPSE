@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlow, useNodesState, useReactFlow } from '@xyflow/react'
 import { Control, Seed, Wordmark } from './Controls'
 import { Actions, Branch, Neuron, type Action, type NeuronNode } from './Neuron'
 import { Editor } from './Editor'
-import { loadCanvas, saveCanvas, type NeuronRecord, type Details } from './storage'
+import { downloadOriginals, loadCanvas, previewLegacy, saveCanvas, type NeuronRecord, type Details } from './storage'
 import { fittedView, indexBranches, place } from './hierarchy'
 
 const nodeTypes = { neuron: Neuron }
@@ -14,6 +14,9 @@ function makeNode({ id, position, ...data }: NeuronRecord): NeuronNode {
 
 export default function App() {
   const [initial] = useState(loadCanvas)
+  const expected = useRef(initial.originals && { ...initial.originals })
+  const preview = useMemo(() => initial.failed && initial.originals?.v1 ?
+    previewLegacy(initial.originals.v1) : undefined, [initial])
   const [nodes, setNodes, onNodesChange] = useNodesState<NeuronNode>(initial.neurons.map(makeNode))
   const [viewport, setViewport] = useState(initial.viewport ?? { x: 0, y: 0, zoom: 1 })
   const [failed, setFailed] = useState(initial.failed)
@@ -26,9 +29,9 @@ export default function App() {
   const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220
 
   useEffect(() => {
-    if (initial.failed || nodes.some(n => n.dragging)) return
-    setFailed(!saveCanvas({ viewport, neurons: nodes.map(({ id, position, data }) =>
-      ({ id, position, ...data })) }))
+    if (initial.failed || !expected.current || nodes.some(n => n.dragging)) return
+    setFailed(saveCanvas({ viewport, neurons: nodes.map(({ id, position, data }) =>
+      ({ id, position, ...data })) }, expected.current))
   }, [initial, nodes, viewport])
 
   function closeEditor(id = target?.id) {
@@ -61,7 +64,7 @@ export default function App() {
 
   const add = () => edit({ kind: 'add' })
   return <main className={pan ? 'pan' : 'select'} onKeyDown={event => {
-    if (action || event.target instanceof HTMLButtonElement) return
+    if (initial.failed || action || event.target instanceof HTMLButtonElement) return
     const focused = (event.target as HTMLElement).closest('.react-flow__node')
     const id = focused?.getAttribute('data-id') ?? nodes.find(n => n.selected)?.id
     if (!id) return
@@ -69,6 +72,7 @@ export default function App() {
     if (['Backspace', 'Delete'].includes(event.key)) edit({ kind: 'delete', id })
   }}>
     <Actions.Provider value={request => {
+      if (initial.failed) return
       if (request.kind !== 'toggle') return edit(request)
       setNodes(current => current.map(n => n.id === request.id ?
         { ...n, data: { ...n.data, collapsed: !n.data.collapsed } } : n))
@@ -77,21 +81,32 @@ export default function App() {
         nodeTypes={nodeTypes} nodeOrigin={[0.5, 0.5]}
         onNodesChange={onNodesChange} defaultViewport={viewport}
         onMoveEnd={(_, next) => setViewport(next)} minZoom={0.05} maxZoom={3}
-        nodesConnectable={false} nodesDraggable={!pan} elementsSelectable={!pan}
+        nodesConnectable={false} nodesDraggable={!pan && !initial.failed} elementsSelectable={!pan && !initial.failed}
         panOnDrag zoomOnDoubleClick={false} deleteKeyCode={null} multiSelectionKeyCode={null}
         selectionKeyCode={null} proOptions={{ hideAttribution: true }} />
     </Actions.Provider>
     <Wordmark/>
-    {!nodes.length && <Seed add={add}/>}
+    {!initial.failed && !nodes.length && <Seed add={add}/>}
     <div className="tools dock" role="group" aria-label="Canvas tools">
       <Control icon="Select" pressed={!pan} onClick={() => setPan(false)}/>
       <Control icon="Pan" pressed={pan} onClick={() => setPan(true)}/>
       <i/>
-      <Control icon="Add neuron" onClick={add}/>
+      {!initial.failed && <Control icon="Add neuron" onClick={add}/>}
       <Control icon="Fit view" onClick={() => flow.setViewport(nodes.length ?
         fittedView(tree.display, innerWidth, innerHeight) : { x: 0, y: 0, zoom: 1 }, { duration })}/>
     </div>
-    {failed && <div role="alert">{initial.failed ? 'Cannot read the saved canvas. Saving is disabled to protect it.' : 'Local storage unavailable. Changes will be lost on refresh.'}</div>}
+    {failed && <div role="alert" className="recovery">
+      {failed}. {initial.failed ? 'Saving is disabled to protect the original data.' : 'Changes are unsaved.'}
+      {initial.failed && <div>
+        {initial.originals && <button onClick={() => downloadOriginals(initial.originals!)}>Download originals</button>}
+        {preview && <button onClick={() => {
+          const roots = preview.neurons.map(makeNode)
+          setNodes(roots)
+          if (roots.length) void flow.setViewport(fittedView(roots, innerWidth, innerHeight))
+        }}>Preview Phase 1 read-only</button>}
+        <button onClick={() => location.reload()}>Retry</button>
+      </div>}
+    </div>}
     {action && <Editor kind={action.kind} data={target?.data} count={subtree.size} close={() => closeEditor()} commit={commit}/>}
   </main>
 }
