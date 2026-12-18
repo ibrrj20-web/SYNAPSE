@@ -10,6 +10,7 @@
   },
   "type": "module",
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "@xyflow/react": "^13.1.0",
     "prosemirror-commands": "^1.7.2",
     "prosemirror-history": "^1.5.3",
