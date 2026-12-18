@@ -1,6 +1,6 @@
 import { Handle, Position, NodeToolbar, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
 import type { NeuronRecord } from './storage'
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef } from 'react'
 import { Control } from './Controls'
 import { StateMark } from './Learning'
 
@@ -13,6 +13,34 @@ export function Branch({ sourceX: x, sourceY: y, targetX: tx, targetY: ty }: Edg
   const bend = Math.min(.19, 85 / (Math.hypot(dx, dy) || 1))
   const a = dx * .36 - dy * bend, b = dy * .36 + dx * bend
   return <path className="branch" d={`M${x},${y} C${x+a},${y+b} ${tx-a},${ty-b} ${tx},${ty}`} />
+}
+
+function KeepVisible({id}:{id:string}) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(()=>{
+    const bar = ref.current!.parentElement!
+    function place() {
+      const box = bar.getBoundingClientRect()
+      const x = box.left - (parseFloat(bar.style.getPropertyValue('--dx')) || 0)
+      const y = box.top - (parseFloat(bar.style.getPropertyValue('--dy')) || 0)
+      const dx = Math.max(8,Math.min(innerWidth-box.width-8,x))-x
+      const limit = innerHeight-box.height-110
+      const top = y>limit ? document.querySelector('.react-flow__node[data-id="'+CSS.escape(id)+'"]')?.getBoundingClientRect().top : undefined
+      const dy = Math.max(8,Math.min(limit,top===undefined ? y : top-box.height-12))-y
+      for(const [name,value] of [['--dx',dx],['--dy',dy]] as const) {
+        const px = Math.round(value)+'px'
+        if(bar.style.getPropertyValue(name)!==px) bar.style.setProperty(name,px)
+      }
+    }
+    const observer = new MutationObserver(place)
+    observer.observe(bar,{attributes:true,attributeFilter:['style']})
+    const resize = new ResizeObserver(place)
+    resize.observe(bar)
+    window.addEventListener('resize',place)
+    place()
+    return ()=>{observer.disconnect();resize.disconnect();window.removeEventListener('resize',place)}
+  },[id])
+  return <span ref={ref} hidden/>
 }
 
 export function Neuron({ id, data, selected }: NodeProps<NeuronNode>) {
@@ -41,7 +69,8 @@ export function Neuron({ id, data, selected }: NodeProps<NeuronNode>) {
       <Handle type="source" position={Position.Right} isConnectable={false}/>
       <Handle type="target" position={Position.Left} isConnectable={false}/>
     </div>
-    <NodeToolbar isVisible={selected} position={Position.Bottom} offset={12} className="tools context">
+    {selected && <NodeToolbar isVisible position={Position.Bottom} offset={12} className="tools context">
+      <KeepVisible id={id}/>
       <Control icon="Open notebook" onClick={open}/>
       <Control icon="Learning details" onClick={() => act({kind:'learning', id})}/>
       <Control icon="Rename" onClick={rename}/>
@@ -49,6 +78,6 @@ export function Neuron({ id, data, selected }: NodeProps<NeuronNode>) {
       {data.hasChildren && <Control icon={data.collapsed ? 'Expand branch' : 'Collapse branch'}
         onClick={() => act({ kind: 'toggle', id })}/>}
       <Control icon="Add neuron" label="Add child" onClick={() => act({ kind: 'add', id })}/>
-    </NodeToolbar>
+    </NodeToolbar>}
   </>
 }

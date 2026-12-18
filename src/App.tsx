@@ -2,7 +2,7 @@ import { lazy, Suspense, useSyncExternalStore, useEffect, useLayoutEffect, useMe
 import { downloadJSON, learningStates, describe, type Snapshot } from './storage'
 import { exportFile } from './backup'
 import type { MemorySession } from './session'
-import { MemoryPanel } from './MemoryPanel'
+import { Update } from './Update'
 import { LearningDetails } from './Learning'
 import { Locator, useLocator, type Panel } from './Locator'
 import { ReactFlow, useNodesState, useReactFlow } from '@xyflow/react'
@@ -16,6 +16,7 @@ import type { Synapse } from './storage'
 
 const nodeTypes = { neuron: Neuron }
 const Notebook = lazy(() => import('./Notebook'))
+const MemoryPanel = lazy(() => import('./MemoryPanel').then(m=>({default:m.MemoryPanel})))
 const edgeTypes = { branch: Branch, synapse: Thread }
 function makeNode({ id, position, ...data }: NeuronRecord): NeuronNode {
   return { id, type: 'neuron', position, data, ariaLabel: [data.name, data.author].filter(Boolean).join(', ') }
@@ -30,7 +31,8 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
   const [memory,setMemory] = useState(false)
   const [operation,setOperation] = useState('')
   const [deleting,setDeleting] = useState(false)
-  const [nodes, setNodes, onNodesChange] = useNodesState<NeuronNode>(initial.neurons.map(makeNode))
+  const original = useMemo(()=>initial.neurons.map(makeNode),[initial])
+  const [nodes, setNodes, onNodesChange] = useNodesState<NeuronNode>(original)
   const [viewport, setViewport] = useState(initial.viewport ?? { x: 0, y: 0, zoom: 1 })
   const failed = status.error
   const [action, edit] = useState<Action | null>(null)
@@ -54,12 +56,50 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
   const subtree = target && action?.kind === 'delete' ? tree.descendants([target.id]) : new Set<string>()
   const removed = (id: string) => id === target?.id || subtree.has(id)
   const attached = (s: Synapse) => removed(s.source) || removed(s.target)
-  const names = new Map(nodes.map(n => [n.id, n.data.name]))
-  const threads = links.filter(s => !tree.hidden.has(s.source) && !tree.hidden.has(s.target))
+  const names = useMemo(()=>new Map(nodes.map(n => [n.id, n.data.name])),[nodes])
+  // Preserve React Flow element identity during drags. Moving one neuron
+  // leaves the other nodes and all relationship descriptors unchanged.
+  const previous = useRef<{nodes:NeuronNode[];display:NeuronNode[];edges:typeof tree.edges}|undefined>(undefined)
+  const {display,edges} = useMemo(()=>{
+    const prior = previous.current
+    const threads = (synapses ?? []).filter(s => !tree.hidden.has(s.source) && !tree.hidden.has(s.target))
     .map(({ id, source, target }) => ({
       id: 'synapse-' + id, source, target, type: 'synapse', selectable: false,
       focusable: !browsing && !connection.active && !pan, ariaLabel: 'Synapse between ' + names.get(source) + ' and ' + names.get(target)
     }))
+    const display = tree.display.map((n,i) => {
+      const old = prior?.display[i]
+      const className = [n.id === connection.source && 'connection-source', locator.dim(n.id) && 'unrelated',
+          n.id === locator.highlight && 'located-node'].filter(Boolean).join(' ')
+      const selected = !browsing && n.selected
+      if (old && prior?.nodes[i] === nodes[i] && old.selected === selected &&
+          old.className === className && old.hidden === n.hidden && old.data.hasChildren === n.data.hasChildren) return old
+      return {
+        ...n, selected, className,
+        ariaLabel: n.ariaLabel + ', ' + learningStates[n.data.learningState ?? 'unspecified'].join(' · '),
+      }
+    })
+    const edges = [...tree.edges, ...threads].map(edge => locator.dim(edge.source) || locator.dim(edge.target) ?
+          { ...edge, className: 'unrelated' } : edge)
+    const unchanged = prior && edges.length === prior.edges.length && edges.every((e,i)=>{
+      const old=prior.edges[i]
+      return old.id===e.id && old.source===e.source && old.target===e.target && old.focusable===e.focusable &&
+        old.ariaLabel===e.ariaLabel && old.className===('className' in e ? e.className : undefined)
+    })
+    return {display,edges:unchanged ? prior.edges : edges}
+  },[nodes,tree,names,synapses,connection.active,connection.source,browsing,pan,locator.highlight,locator.context,locator.panel])
+  useLayoutEffect(()=>{previous.current={nodes,display,edges}},[nodes,display,edges])
+
+  const handler = useRef<React.ContextType<typeof Actions>>(noop)
+  const dispatch = useMemo<React.ContextType<typeof Actions>>(()=>request=>handler.current(request),[])
+  useLayoutEffect(()=>{ handler.current = request => {
+      if (!session || memory || connection.active || browsing) return
+      if (request.kind === 'learning') return setDetailsId(request.id)
+      if (request.kind === 'notebook') return openNotebook(request.id)
+      if (request.kind !== 'toggle') return edit(request)
+      setNodes(current => current.map(n => n.id === request.id ?
+        { ...n, data: { ...n.data, collapsed: !n.data.collapsed } } : n))
+    } })
   const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220
 
   function snapshot() {
@@ -115,7 +155,7 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
-  }, [browsing, notebook, locator])
+  }, [browsing, notebook, memory, locator])
 
   function closeEditor(id = target?.id) {
     edit(null)
@@ -198,22 +238,8 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
     if (event.key === 'F2') edit({ kind: 'rename', id })
     if (['Backspace', 'Delete'].includes(event.key)) edit({ kind: 'delete', id })
   }}>
-    <Actions.Provider value={request => {
-      if (!session || memory || connection.active || browsing) return
-      if (request.kind === 'learning') return setDetailsId(request.id)
-      if (request.kind === 'notebook') return openNotebook(request.id)
-      if (request.kind !== 'toggle') return edit(request)
-      setNodes(current => current.map(n => n.id === request.id ?
-        { ...n, data: { ...n.data, collapsed: !n.data.collapsed } } : n))
-    }}>
-      <ReactFlow<NeuronNode> nodes={tree.display.map(n => ({
-        ...n, selected: !browsing && n.selected,
-        ariaLabel: n.ariaLabel + ', ' + learningStates[n.data.learningState ?? 'unspecified'].join(' · '),
-        className: [n.id === connection.source && 'connection-source', locator.dim(n.id) && 'unrelated',
-          n.id === locator.highlight && 'located-node'].filter(Boolean).join(' ')
-      }))}
-        edges={[...tree.edges, ...threads].map(edge => locator.dim(edge.source) || locator.dim(edge.target) ?
-          { ...edge, className: 'unrelated' } : edge)} edgeTypes={edgeTypes} edgesReconnectable={false}
+    <Actions.Provider value={dispatch}>
+      <ReactFlow<NeuronNode> nodes={display} edges={edges} edgeTypes={edgeTypes} edgesReconnectable={false}
         elevateEdgesOnSelect={false}
         onEdgeClick={(_, edge) => openThread(edge.id)}
         nodeTypes={nodeTypes} nodeOrigin={[0.5, 0.5]}
@@ -256,9 +282,13 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
         fittedView(tree.display, innerWidth, innerHeight) : { x: 0, y: 0, zoom: 1 }, { duration })}/>
       {session && <Control icon="Knowledge Memory" onClick={() => {connection.reset(); setMemory(true)}}/>}
     </div>
-    {session && memory && <MemoryPanel session={session} emergency={download} close={()=>setMemory(false)}/>}
+    {session && memory && <Suspense fallback={<span role="status">Opening memory…</span>}>
+      <MemoryPanel session={session} emergency={download} close={()=>setMemory(false)}/>
+    </Suspense>}
+    {session && import.meta.env.PROD && <Update session={session}
+      idle={!memory && !notebook && !action && !link && !detailsNode && !browsing && !connection.active && !failed && !nodes.some(n=>n.dragging)}/>}
     {session && !notebook && !memory && !detailsNode && !failed &&
-      <span className="local-state" data-phase={status.phase}>{status.phase}</span>}
+      <span role="status" className="local-state" data-phase={status.phase}>{status.phase}</span>}
     {failed && session && !notebook && !memory && !detailsNode && <div role="alert" className="recovery">
       {status.phase}. {failed}. Changes are unsaved. Keep this tab open.
       <div><button onClick={session.retry}>Retry saving</button>

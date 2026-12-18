@@ -44,7 +44,21 @@ button:focus-visible, input:focus-visible, .react-flow__node:focus-visible {
 .tools button { width: 44px; height: 44px }
 .tools i { height: 23px; width: 1px; margin: 0 6px; background: #414443 }
 .tools button:hover:not([aria-pressed=true]), footer button:not(.primary):hover { background: #2c3030 }
-.context { padding: 3px; gap: 0 }
+.context { padding: 3px; gap: 0; translate: var(--dx,0px) var(--dy,0px) }
+html,body { overflow:hidden; overscroll-behavior:none }
+.react-flow__pane { touch-action:none }
+dialog { overscroll-behavior:contain; max-height:94dvh }
+textarea:focus-visible, select:focus-visible, [contenteditable]:focus-visible { outline:2px solid #c8d1c8; outline-offset:2px }
+.update {
+  position:absolute; z-index:11; top:62px; right:12px; padding:4px 12px; max-width:94vw;
+  background:#161818; border:1px solid #343737; border-radius:14px; font-size:14px;
+  display:flex; align-items:center; gap:10px;
+}
+.update button { min-height:44px; color:#a9cdb3 }
+@media(pointer:coarse) {
+  dialog button, .notebook button, .locator button, .memory button { min-height:44px }
+  input,textarea,select { font-size:16px }
+}
 .context svg { width: 19px }
 .body {
   display: grid; place-items: center; width: 200px; min-height: 136px;

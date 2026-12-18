@@ -75,10 +75,10 @@ test('drag and tap connections allow cycles without changing branches, backup an
 test('self, reverse duplicates and Escape never change storage', async ({ page }) => {
   await setup(page, { ...initial, synapses:[ab] })
   await pair(page,'a','a')
-  await expect(page.getByRole('status')).toContainText('different')
+  await expect(page.locator('.connect-hint[role=status]')).toContainText('different')
   await page.keyboard.press('Escape')
   await pair(page,'b','a')
-  await expect(page.getByRole('status')).toContainText('Already connected')
+  await expect(page.locator('.connect-hint[role=status]')).toContainText('Already connected')
   await page.keyboard.press('Escape')
   await tool(page).click()
   await page.mouse.move(443,494)
