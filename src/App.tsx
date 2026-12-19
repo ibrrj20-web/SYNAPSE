@@ -4,9 +4,12 @@ import { exportFile } from './backup'
 import type { MemorySession } from './session'
 import { Update } from './Update'
 import { LearningDetails } from './Learning'
+import { LearningRhythm } from './LearningRhythm'
+import { unlinkActivities } from './rhythm'
 import { Locator, useLocator, type Panel } from './Locator'
 import { ReactFlow, useNodesState, useReactFlow } from '@xyflow/react'
 import { Control, Seed, Wordmark } from './Controls'
+import { Account, initialCallback } from './Account'
 import { Actions, Branch, Neuron, type Action, type NeuronNode } from './Neuron'
 import { Editor } from './Editor'
 import { type NeuronRecord, type Details } from './storage'
@@ -29,6 +32,7 @@ const noop = () => () => {}
 export default function App({initial,session}: {initial:Snapshot; session?:MemorySession}) {
   const status = useSyncExternalStore(session?.subscribe ?? noop, session?.state ?? idle)
   const [memory,setMemory] = useState(false)
+  const [account,setAccount] = useState<string | null>(session ? initialCallback : null)
   const [operation,setOperation] = useState('')
   const [deleting,setDeleting] = useState(false)
   const original = useMemo(()=>initial.neurons.map(makeNode),[initial])
@@ -43,6 +47,8 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
   const [pan, setPan] = useState(false)
   const [synapses, setSynapses] = useState(initial.synapses)
   const [entries, setEntries] = useState(initial.entries)
+  const [rhythm,setRhythm] = useState(initial.rhythm)
+  const [weekOpen,setWeekOpen] = useState(false)
   const [notebookId, setNotebookId] = useState<string>()
   const restoreFocus = useRef<string | undefined>(undefined)
   const notebook = nodes.find(n => n.id === notebookId)
@@ -103,12 +109,12 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
   const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220
 
   function snapshot() {
-    return { viewport, synapses, entries, neurons: nodes.map(({ id, position, data }) =>
+    return { viewport, synapses, entries, rhythm, neurons: nodes.map(({ id, position, data }) =>
       ({ id, position, ...data })) }
   }
   useLayoutEffect(() => {
     if (!nodes.some(n => n.dragging)) session?.update(snapshot())
-  }, [session, nodes, viewport, synapses, entries])
+  }, [session, nodes, viewport, synapses, entries, rhythm])
   useLayoutEffect(() => {
     if (!session) return
     function warn(event: BeforeUnloadEvent) {
@@ -182,6 +188,7 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
       next.neurons = next.neurons.filter(n => !removed(n.id))
       next.synapses = synapses?.filter(s => !attached(s))
       next.entries = entries?.filter(e => !removed(e.nodeId))
+      next.rhythm = unlinkActivities(rhythm,removed)
       setDeleting(true)
       setOperation('')
       try {
@@ -189,6 +196,7 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
         setNodes(nodes.filter(n => !removed(n.id)))
         setSynapses(next.synapses)
         setEntries(next.entries)
+        setRhythm(next.rhythm)
         closeEditor('')
       } catch (e) { setOperation(describe(e)) }
       finally { setDeleting(false) }
@@ -203,6 +211,21 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
     setPan(next === 'pan')
     connection.reset(next === 'connect')
     if (next === 'connect') setNodes(nodes.map(n => ({ ...n, selected: false })))
+  }
+  function jumpToActivity(id:string) {
+    const byId = new Map(nodes.map(n=>[n.id,n]))
+    const node = byId.get(id)
+    if (!node) return
+    const ancestors = new Set<string>()
+    let parent = node.data.parentId
+    while (parent) {
+      ancestors.add(parent)
+      parent = byId.get(parent)?.data.parentId ?? null
+    }
+    mode('select')
+    setNodes(nodes.map(n=>({...n,selected:n.id===id,
+      data:ancestors.has(n.id) ? {...n.data,collapsed:false} : n.data})))
+    void flow.setCenter(node.position.x,node.position.y,{zoom:1,duration})
   }
   function openThread(id: string) {
     if (!browsing && !pan && !connection.active && id.startsWith('synapse-')) setEditing(id.slice(8))
@@ -263,6 +286,9 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
       </ReactFlow>
     </Actions.Provider>
     <Wordmark/>
+    {session && !browsing && !connection.active && !notebook && !detailsNode &&
+      <LearningRhythm value={rhythm} change={setRhythm} names={names} jump={jumpToActivity} error={failed}
+        editing={weekOpen} edit={setWeekOpen}/>}
     {!browsing && !!session && !nodes.length && <Seed add={add}/>}
     {browsing && <Locator key={locator.panel} locator={locator} nodes={nodes} close={() => browse()} open={openNotebook}/>}
     {connection.active && <div className="connect-hint" role="status">{connection.hint}
@@ -281,12 +307,14 @@ export default function App({initial,session}: {initial:Snapshot; session?:Memor
       <Control icon="Fit view" onClick={() => locator.panel === 'compass' ? locator.fitActive() : flow.setViewport(nodes.length ?
         fittedView(tree.display, innerWidth, innerHeight) : { x: 0, y: 0, zoom: 1 }, { duration })}/>
       {session && <Control icon="Knowledge Memory" onClick={() => {connection.reset(); setMemory(true)}}/>}
+      {session && <Control icon="Account" onClick={()=>{connection.reset(); setAccount('')}}/>}
     </div>
+    {session && account !== null && <Account memory={session} callback={account} close={()=>setAccount(null)}/>}
     {session && memory && <Suspense fallback={<span role="status">Opening memory…</span>}>
       <MemoryPanel session={session} emergency={download} close={()=>setMemory(false)}/>
     </Suspense>}
     {session && import.meta.env.PROD && <Update session={session}
-      idle={!memory && !notebook && !action && !link && !detailsNode && !browsing && !connection.active && !failed && !nodes.some(n=>n.dragging)}/>}
+      idle={!weekOpen && account===null && !memory && !notebook && !action && !link && !detailsNode && !browsing && !connection.active && !failed && !nodes.some(n=>n.dragging)}/>}
     {session && !notebook && !memory && !detailsNode && !failed &&
       <span role="status" className="local-state" data-phase={status.phase}>{status.phase}</span>}
     {failed && session && !notebook && !memory && !detailsNode && <div role="alert" className="recovery">

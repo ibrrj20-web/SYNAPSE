@@ -26,7 +26,7 @@ export function Update({session,idle}:{session:MemorySession; idle:boolean}) {
     function message(event:MessageEvent){
       if(event.data==='close-other-tabs'){
         lock.current?.close()
-        setNotice('Close other SYNAPSE windows first.')
+        setNotice('Close other عصب windows first.')
       }
     }
     sw.addEventListener('controllerchange',applied)
@@ -59,8 +59,8 @@ export function Update({session,idle}:{session:MemorySession; idle:boolean}) {
       {notice || 'Update available'}
       {waiting && <button onClick={apply}>Update &amp; reopen</button>}
     </div>}
-    {waiting && <dialog ref={lock} aria-label="Updating SYNAPSE" onCancel={e=>e.preventDefault()}>
-      Updating SYNAPSE…
+    {waiting && <dialog ref={lock} aria-label="Updating عصب" onCancel={e=>e.preventDefault()}>
+      Updating عصب…
     </dialog>}
   </>
 }

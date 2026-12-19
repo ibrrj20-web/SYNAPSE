@@ -1,0 +1,58 @@
+.rhythm {
+  position:fixed; top:max(24px,env(safe-area-inset-top)); right:max(28px,env(safe-area-inset-right));
+  width:min(224px,62vw); z-index:6; color:#b5bbb6; font-size:14px;
+  pointer-events:none;
+}
+.rhythm button,.today-list,.week { pointer-events:auto }
+.rhythm header,.week-row,.time-pair { display:flex; align-items:center }
+.rhythm header { justify-content:flex-end }
+.rhythm button { display:flex; align-items:center; justify-content:center; gap:7px; border-radius:8px; min-height:34px; min-width:34px }
+.rhythm button:not(:disabled):hover { color:white }
+.rhythm .rhythm-toggle { color:#d5d9d3; font-weight:500; padding:0 6px }
+.rhythm .empty-day { margin-left:auto; font-size:13px; color:#9ca59e; padding:0 8px }
+.today-list { max-height:min(29dvh,280px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.today-item,.rhythm button.today-item { display:flex; width:100%; justify-content:flex-end; align-items:center; padding:7px 8px; gap:8px }
+.today-item svg { flex:none; color:#c19c82 }
+.activity-copy { display:grid; min-width:0; gap:3px; text-align:right; line-height:1.4; overflow-wrap:anywhere; color:#d3d7d1 }
+.activity-copy small { color:#a3aca5; font-size:12px; white-space:pre-wrap; font-variant-numeric:tabular-nums }
+button:hover .activity-copy { color:white }
+.week {
+  position:fixed; inset:max(22px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) auto auto;
+  margin:0; width:min(400px,94vw); max-width:94vw; max-height:90dvh; padding:16px 20px;
+  color:#e1e5df; background:#121515; border-color:#303633; border-radius:16px;
+}
+.week::backdrop { background:rgb(0 0 0 / 28%) }
+.week header { justify-content:space-between }
+.week h2 { font-size:17px; margin:0 }
+.week h3 { font-size:14px; font-weight:500; margin:18px 0 8px; color:#bbc6be }
+.week [role=tablist] { display:grid; grid-template-columns:repeat(7,1fr); margin-top:14px; gap:2px }
+.week [role=tab] { font-size:13px; color:#abb4ad; min-width:0 }
+.week [role=tab][aria-selected=true] { background:#29312e; color:#edf0ea }
+.week button:disabled { opacity:.42; cursor:default }
+.week button:hover:not(:disabled,.primary) { background:#232925 }
+.week .week-row { border-bottom:1px solid #2b312e; padding:6px 0 }
+.week .row-title { flex:1; min-width:0; justify-content:start; padding:4px }
+.week .activity-copy { text-align:start }
+.week .week-row button:not(.row-title) { padding:0 6px; flex:none }
+.week .remove { color:#e4ab97 }
+.week .add-activity { margin-top:10px; width:100%; color:#c7d5cb; background:#202723 }
+.week label { display:block; font-size:13px; color:#bcc5bf; margin-top:12px; min-width:0 }
+.week input,.week textarea,.week select {
+  display:block; margin:5px 0 0; font-family:inherit; font-size:16px; line-height:1.4;
+  padding:9px; border-radius:8px; color:#eeeee7; background:#0c0e0e; border:1px solid #414944; width:100%
+}
+.week textarea { resize:vertical; unicode-bidi:plaintext }
+.week .time-pair { gap:12px }
+.week .time-pair label { flex:1 }
+.week [role=alert] { position:static; color:#e5ae95 }
+.week footer { margin-top:16px }
+.week footer .primary:hover { color:#101212 }
+@media(max-width:730px) {
+  .rhythm { top:max(48px,calc(env(safe-area-inset-top) + 30px)); right:max(10px,env(safe-area-inset-right)) }
+  .today-list { max-height:22dvh }
+  .week { margin-inline:auto; left:0; right:0; padding:12px }
+}
+@media(pointer:coarse) {
+  .rhythm button { min-height:42px }
+  .week-row button:not(.row-title) { min-width:38px }
+}

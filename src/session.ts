@@ -1,4 +1,4 @@
-import { commit, inspect, recordExport, startDatabase, type Head, type Receipt } from './database'
+import { commit, inspect, recordExport, saveBinding, startDatabase, type Binding, type Head, type Receipt, type Restore } from './database'
 import { decode, describe, type Snapshot } from './storage'
 import { exportFile, parseBackup } from './backup'
 
@@ -10,7 +10,7 @@ type State = { phase:'Saving'|'Saved locally'|'Save failed'|'Recovery required';
 export function serialize(data: Snapshot) {
   return JSON.stringify({
     neurons:data.neurons.map(({id,position,...fields})=>({id,position,...fields})),
-    viewport:data.viewport ?? {x:0,y:0,zoom:1}, synapses:data.synapses, entries:data.entries
+    viewport:data.viewport ?? {x:0,y:0,zoom:1}, synapses:data.synapses, entries:data.entries, rhythm:data.rhythm
   })
 }
 
@@ -115,8 +115,18 @@ export class MemorySession {
     return issued
   }
 
+  async bind(revision:string, binding:Binding, protect?:Snapshot) {
+    const head=await this.flush()
+    if (this.exclusive || this.running || revision!==head.revision) throw Error('Local memory changed. Review again.')
+    this.exclusive=true
+    try {
+      this.head=await saveBinding(this.db,head,binding,protect)
+      return this.head
+    } finally {this.exclusive=false}
+  }
+
   // Destructive changes become visible only after their safety point and head commit.
-  async replace(data:Snapshot, restore?: {reason:string; proof:Receipt}) {
+  async replace(data:Snapshot, restore?: Restore) {
     if (this.exclusive) throw Error('Operation already in progress')
     const head = await this.flush()
     if (this.exclusive || this.running) throw Error('Memory changed. Try again.')

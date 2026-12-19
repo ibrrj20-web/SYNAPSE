@@ -1,11 +1,16 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-// Replace with generated types only after approval and creation of the remote schema.
+// The client has no table access. Only the owner-scoped snapshot RPC is exposed.
 type Database = {
   public: {
     Tables: Record<never, never>
     Views: Record<never, never>
-    Functions: Record<never, never>
+    Functions: {
+      asb_sync: {
+        Args:{expected_owner:string; expected_revision:string|null; proposed:Record<string,unknown>|null}
+        Returns:{owner:string; revision:string|null; changedAt:string|null; payload:unknown}
+      }
+    }
   }
 }
 
@@ -25,7 +30,7 @@ export function createSupabaseClient(env: Environment): SynapseClient | null {
 
   try {
     return createClient<Database>(url, key, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      auth: { persistSession: true, autoRefreshToken: true, flowType: 'pkce', detectSessionInUrl: false }
     })
   } catch {
     // An unsupported browser or failed SDK initialization must not block local work.
@@ -34,8 +39,11 @@ export function createSupabaseClient(env: Environment): SynapseClient | null {
 }
 
 let client: SynapseClient | null | undefined
+export function projectOrigin() {
+  return import.meta.env.VITE_SUPABASE_URL?.trim().replace(/\/$/,'')
+}
 
-// Deliberately unused by the local app. Construction never tests connectivity.
+// Loaded only when Account opens or a verification link returns.
 export function getSupabaseClient(): SynapseClient | null {
   if (client === undefined) client = createSupabaseClient({
     VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,

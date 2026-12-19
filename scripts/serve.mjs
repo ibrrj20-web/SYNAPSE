@@ -10,6 +10,8 @@ for (const file of await readdir('dist',{recursive:true})) {
   if (Object.hasOwn(types,extname(file))) files.set('/'+file.replaceAll('\\','/'),await readFile('dist/'+file))
 }
 if (!files.has('/sw.js') || !files.has('/index.html')) throw Error('Run npm run build first')
+const origin = files.get('/index.html').toString().match(/name="auth-origin" content="(https:\/\/[a-z0-9-]+\.supabase\.co)"/)?.[1]
+const connect = "connect-src 'self'" + (origin ? ' '+origin+'/auth/v1/ '+origin+'/rest/v1/rpc/asb_sync' : '') + '; '
 const host = '127.0.0.1'
 const port = 4180
 createServer((req,res)=>{
@@ -20,6 +22,6 @@ createServer((req,res)=>{
     return
   }
   res.writeHead(200,{'Content-Type':types[extname(path)],'Cache-Control':'no-cache',
-    'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"})
+    'X-Content-Type-Options':'nosniff','Content-Security-Policy':connect+"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"})
   res.end(files.get(path))
-}).listen(port,host,()=>console.log('SYNAPSE http://'+host+':'+port+'/'))
+}).listen(port,host,()=>console.log('عصب http://'+host+':'+port+'/'))

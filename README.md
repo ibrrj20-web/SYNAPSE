@@ -1,8 +1,18 @@
-# SYNAPSE
+# عصب
 
-A private, local-first knowledge canvas. Build your own hierarchy, connect ideas, write structured notebooks and locate what you are currently learning. New profiles and notebooks start empty.
+**[Open عصب on Vercel](https://asab-canvas-rho.vercel.app/)** · [الدليل العربي](GUIDE-AR.md) · [Sync and security](docs/sync.md)
 
-[الدليل العربي](GUIDE-AR.md) · [Verification and screenshots](RELEASE.md)
+عصب (formerly SYNAPSE) is a personal, local-first learning canvas in Arabic and English. Start with an empty canvas, build branches, connect ideas with synapses and keep a formatted notebook for each neuron. Learning Rhythm links your weekly activities to the canvas. The compass and search help you return to subjects you are studying.
+
+Version **1.1.0** adds optional email accounts, manual cross-device sync, weekly schedules and one-step backup restoration. The app remains usable offline without an account. Existing SYNAPSE database identifiers and portable backups remain compatible.
+
+## Use your memory on another device
+
+1. On the device with your knowledge, wait for **Saved locally**. Open **Account → Sync now**. Check the account and counts. Choose **Upload this memory** if the cloud has no copy.
+2. On a new device, open [عصب](https://asab-canvas-rho.vercel.app/), sign in with the same account and select **Sync now**. If the device is empty and the cloud counts match, choose **Replace device with cloud**.
+3. Sync manually after editing or reconnecting. Signing in alone never uploads data. If both copies changed, review them before choosing the complete version to keep. The other copy is saved in local Restore Points. There is no automatic merge.
+
+Sync includes positions, branches, synapses, book information, purposes, learning states, notebooks, drafts and ordered weekly activities. The viewport, schedule widget visibility, backups and restore points stay on each device. The cloud holds one current snapshot per account. It is readable by the database and is not end-to-end encrypted.
 
 ## Protect your memory first
 
@@ -22,18 +32,18 @@ Open [the local production app](http://127.0.0.1:4180/) in a regular browser pro
 
 ## Install and update
 
-In Edge or Chrome, use the address bar install action or the browser's Apps menu. Launch SYNAPSE from the installed apps list. Wait for the initial shell to cache, then verify reopening while offline before relying on it. Installation may be unavailable under browser policy. The installed app can reopen without the local server while the shell remains cached. Restart the server at the same address for first load, recovery of missing assets or updates.
+In Edge or Chrome, use the address bar install action or the browser's Apps menu. Launch عصب from the installed apps list. Wait for the initial shell to cache, then verify reopening while offline before relying on it. Installation may be unavailable under browser policy. The installed app can reopen without the local server while the shell remains cached. Restart the server at the same address for first load, recovery of missing assets or updates.
 
-To update, verify a backup, stop the local server, rebuild and restart. Reopen online at the same address. Finish editing, close other SYNAPSE windows and choose **Update & reopen** on the canvas. Pending saves flush first. Closing all windows can also let a waiting version activate. The production worker caches only packaged files, including lazy notebook and backup code. Cache versioning uses the build hash independently of database schema version 1.
+To update, verify a backup, stop the local server, rebuild and restart. Reopen online at the same address. Finish editing, close other عصب windows and choose **Update & reopen** on the canvas. Pending saves flush first. Closing all windows can also let a waiting version activate. The production worker caches only packaged files, including lazy notebook and backup code. Cache versioning uses the build hash independently of database schema version 1.
 
-## Moving between origins
+## Moving between origins by backup
 
-Development at [127.0.0.1 port 5173](http://127.0.0.1:5173/) and production at [port 4180](http://127.0.0.1:4180/) have separate databases. Protocol, hostname and port must all match. localhost is different from 127.0.0.1. The installed app uses its installation origin and browser-managed storage. Profiles, devices, browsers and some installation environments can have separate storage.
+The [development server](http://127.0.0.1:5173/), [local build](http://127.0.0.1:4180/) and [Vercel deployment](https://asab-canvas-rho.vercel.app/) each have separate IndexedDB storage. A new address or browser profile can open with an empty canvas. Keep the original profile intact. To move without sync, use a verified backup.
 
 1. Export and verify at the source as described above. Keep the original profile intact.
 2. At the destination open **Knowledge Memory → Restore Memory**. Select the source file and compare its date, size and counts.
-3. Export the destination memory, even if empty. Select that newly exported file to verify it. Keep source and destination files distinct.
-4. Confirm replacement. Content is replaced in one transaction with a local safety point. There is no merge.
+3. Optionally export the destination memory for a separate backup. Keep the original file.
+4. Choose **Replace memory** once. عصب saves and verifies a local restore point before replacing the memory in the same transaction. If verification fails, the transaction rolls back. There is no merge.
 5. Reopen and check IDs through a new export, counts, notebooks and branches. Keep the source backup.
 
 On first load at an existing origin, validated legacy LocalStorage records migrate automatically, with a verified migration copy before activation. Legacy originals remain. A newer active database takes precedence. Do not keep an older build open for editing during migration.
@@ -49,9 +59,29 @@ On first load at an existing origin, validated legacy LocalStorage records migra
 
 ## Privacy and recovery
 
-No accounts, remote storage, synchronization or analytics. Clearing site data, losing a browser profile, private browsing cleanup or storage eviction can remove the database, local snapshots and offline assets together. Never clear site data to troubleshoot. Keep independent exports.
+Clearing site data, losing a browser profile, private browsing cleanup or storage eviction can remove the database, local snapshots and offline assets together. Never clear site data to troubleshoot. Keep independent exports.
 
-- **Restore Points** lists up to seven snapshots. Preview or export one before restoring. Daily points follow meaningful changes. Sensitive deletions and replacements create additional points.
+## Learning rhythm
+
+The upper-right widget follows the device's local weekday. Use the pencil to choose a day and add activities. Only a title is required. Times use the local clock within one day. The arrows reorder activities independently of their times. Click a linked activity to expand its branch and center the neuron. Removing a neuron unlinks its activities without removing them.
+
+The schedule is part of the same local memory, verified JSON exports and restore points. Replacing memory also replaces the schedule. Earlier backups with no schedule open with an empty week. The arrow beside today's name collapses the widget.
+
+## Optional account
+
+The person icon opens email sign-in, registration and password recovery. The canvas works offline without signing in. Each browser profile keeps one local memory per origin. Signing in, switching accounts or signing out leaves that memory and its backups in place and visible to anyone using that profile. Use separate browser profiles on shared devices.
+
+Pairing locks sync on this browser memory to its Supabase project and account. Use a different browser profile for another account.
+
+## Hosting and configuration
+
+The [production release](https://asab-canvas-rho.vercel.app/) was deployed to Vercel from the compiled static files. A Git push alone does not update this deployment. For another deployment, build with the intended public settings and serve only the contents of `dist/` at the HTTPS site root. Keep credentials, exports and test artifacts outside the deployment. The [sync guide](docs/sync.md) covers the database prerequisites for a separate installation.
+
+To enable accounts, set the hosted project URL and publishable key from `.env.example` in `.env.local` before building. Only publishable keys belong in the browser. Allow your exact app URL including its trailing slash in Supabase Auth redirect URLs (for example `http://127.0.0.1:4180/` for the local build). Open confirmation and reset emails in the browser profile that requested them. Sessions persist in this browser. Sign out while connected to end the current session.
+
+## Recovery
+
+- **Restore Points** lets you preview or export a snapshot before restoring. Routine snapshots retain the newest seven points. Pairing and sync replacements can temporarily retain additional points. Keep independent exports for long-term recovery.
 - If saving fails, keep the tab open, download the unsaved copy, address storage or permission problems and retry. A pending session copy is best effort. Sudden termination before commit can lose edits.
 - If another tab has newer data, preserve both versions. Export pending changes before reopening the saved version. Review differences manually.
 - If startup is blocked, preserve recovery copies and originals. Raw diagnostic downloads differ from portable exports. Restore a verified portable export in a fresh profile and retain the original for investigation.

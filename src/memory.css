@@ -3,7 +3,7 @@
 .memory h2 { font-size:21px; margin:0; line-height:1.35 }
 .memory h2 small { display:block; font-size:16px; text-align:left; margin-top:3px; font-weight:400; color:#b9bdb8 }
 .memory h3 { font-weight:500; margin-bottom:4px }
-.memory p,.memory .confirm,.startup p { color:#b8bfba; font-size:14px; line-height:1.55; margin:12px 0 }
+.memory p,.startup p { color:#b8bfba; font-size:14px; line-height:1.55; margin:12px 0 }
 .memory fieldset { border:0; margin:0; padding:0; min-width:0 }
 .memory dl { display:grid; grid-template-columns:1fr auto; gap:12px; padding:17px 0; margin:0; border-bottom:1px solid #303532; font-size:14px }
 .memory dt { color:#b8bfba }
@@ -23,15 +23,14 @@
 .memory section p { margin:5px 0 }
 .memory .point-actions,.memory footer { margin:6px 0; justify-content:flex-end }
 .memory .point-actions button:last-child,.memory .verify button,.memory fieldset>button { color:#e2bd9f; background:#25211f }
-.memory .confirm { display:flex; gap:12px; align-items:center; color:#eeeee7 }
-.memory .confirm input { width:18px; height:18px; flex:none }
+.memory footer { flex-wrap:wrap }
 .local-state { position:absolute; right:28px; bottom:44px; font-size:12px; color:#aab0ab; pointer-events:none }
 .loading { display:grid; place-items:center; height:100dvh; color:#b8bfba }
 .startup { max-width:min(520px,90vw); z-index:20; max-height:80dvh; overflow:auto; margin:auto }
 @media(max-width:730px) {
   .dock { gap:0; padding:4px }
   .dock i { display:none }
-  .dock button { width:min(44px,11.65vw) }
+  .dock button { width:min(44px,10.5vw) }
   .local-state { top:26px; right:16px; bottom:auto }
   .memory { padding:18px }
   .memory dl { font-size:13px; gap:9px }

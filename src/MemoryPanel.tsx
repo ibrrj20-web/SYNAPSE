@@ -14,6 +14,7 @@ function Totals({data}: {data:Snapshot}) {
     <dt>Neurons</dt><dd>{c.neurons}</dd>
     <dt>Synapses</dt><dd>{c.synapses}</dd>
     <dt>Notebook entries</dt><dd>{c.entries}</dd>
+    <dt>Weekly activities</dt><dd>{data.rhythm?.activities.length ?? 0}</dd>
     <dt>Approximate size</dt><dd>{size(data)}</dd>
   </dl>
 }
@@ -36,14 +37,21 @@ export function MemoryPanel({session,close,emergency}: {session:MemorySession;cl
   const [points,setPoints] = useState(false)
   const [preview,setPreview] = useState<Preview>()
   const [issued,setIssued] = useState<Receipt>()
-  const [proof,setProof] = useState<Receipt>()
+  const [verified,setVerified] = useState<Receipt>()
+  // Optional export verification is independent of the restore transaction.
+  const proof = verified && verified.revision === info?.head.revision &&
+    verified.revision === info.receipt?.revision && verified.checksum === info.receipt.checksum
+    ? verified : undefined
   const [message,setMessage] = useState('')
   const [busy,setBusy] = useState(false)
-  const [confirm,setConfirm] = useState(false)
+  const [restoreFailed,setRestoreFailed] = useState(false)
   async function run(task:()=>Promise<void>) {
     setBusy(true)
     setMessage('')
-    try { await task() } catch(e) { setMessage(describe(e)) }
+    try { await task() } catch(e) {
+      setMessage(describe(e))
+      ref.current?.scrollTo(0,0)
+    }
     finally { setBusy(false) }
   }
   const refresh = async () => setInfo(await session.info())
@@ -54,22 +62,26 @@ export function MemoryPanel({session,close,emergency}: {session:MemorySession;cl
     return ()=>el.close()
   },[])
   function select(value?:Preview) {
-    setConfirm(false)
+    setRestoreFailed(false)
     setPreview(value)
     setMessage('')
-    setIssued(undefined)
-    setProof(undefined)
     ref.current?.scrollTo(0,0)
   }
+  async function previewBackup(value:Preview) {
+    await refresh()
+    select(value)
+  }
   const exportCurrent = () => run(async()=>{
-    setProof(undefined)
+    setVerified(undefined)
+    setIssued(undefined)
     setIssued(await session.exportCurrent())
   })
   const verify = issued && !proof && <div className="verify">
-    <p>Open the file you just downloaded to verify it was saved. Your browser cannot confirm downloads automatically.</p>
+    <p>Open the file you just downloaded to verify it was saved.</p>
     <FileButton label="Verify exported file" choose={file=>run(async()=>{
-      setProof(await session.verifyExport(file,issued))
+      const receipt=await session.verifyExport(file,issued)
       await refresh()
+      setVerified(receipt)
     })}/>
   </div>
   const privacy = <p>JSON files contain your personal knowledge in readable, unencrypted form. Keep an independent copy somewhere safe.</p>
@@ -89,18 +101,22 @@ export function MemoryPanel({session,close,emergency}: {session:MemorySession;cl
       <h3>{preview.local ? 'Restore point preview' : 'Backup preview'}</h3>
       <p>{preview.reason} · {date(preview.date)}</p>
       <Totals data={preview.data}/>
-      <p className="warning">Restoring replaces your current memory, including notebooks and drafts. Nothing will be merged.</p>
-      {privacy}
-      {!proof && <button onClick={exportCurrent}>Export current memory</button>}
-      {verify}
-      {proof && <label className="confirm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>
-        I verified my export and want to replace this memory.</label>}
-      <p>A verified local restore point will be created before replacement.</p>
+      <p className="warning">Restoring replaces your current memory, including notebooks, drafts and weekly activities. Nothing will be merged.</p>
+      <p id="restore-step">Replace memory will first save and verify your current memory in Restore Points.
+        If that fails, your current memory stays in place.</p>
+      {!restoreFailed && <>
+        <button onClick={exportCurrent}>Export current memory</button>
+        <p>Optional · This downloads a readable, unencrypted copy.</p>
+      </>}
       <footer>
         <button onClick={()=>select()}>Cancel</button>
-        <button className="primary" disabled={!proof || !confirm} onClick={()=>run(async()=>{
-          if (!proof || !confirm) return
-          await session.replace(preview.data,{proof,reason:preview.local?'Before local restore':'Before external restore'})
+        <button className="primary" aria-describedby="restore-step" disabled={restoreFailed} onClick={()=>run(async()=>{
+          try {
+            await session.replace(preview.data,{revision:info.head.revision,reason:preview.local?'Before local restore':'Before external restore'})
+          } catch (error) {
+            setRestoreFailed(true)
+            throw Error('Restore stopped. '+describe(error)+' Cancel and reopen the preview to retry.')
+          }
           location.reload()
         })}>Replace memory</button>
       </footer>
@@ -115,7 +131,7 @@ export function MemoryPanel({session,close,emergency}: {session:MemorySession;cl
         <p>{point.counts.neurons} neurons · {point.counts.synapses} Synapses · {point.counts.entries} entries</p>
         <div className="point-actions">
           <button onClick={()=>run(async()=>{ await exportFile(decode(point.raw),'SYNAPSE-point') })}>Export point</button>
-          <button onClick={()=>select({data:decode(point.raw),date:point.createdAt,reason:point.reason,local:true})}>Preview restore</button>
+          <button onClick={()=>run(()=>previewBackup({data:decode(point.raw),date:point.createdAt,reason:point.reason,local:true}))}>Preview restore</button>
         </div>
       </section>)}
     </> : <>
@@ -130,7 +146,7 @@ export function MemoryPanel({session,close,emergency}: {session:MemorySession;cl
         {proof && <p role="status">Export verified</p>}
         <FileButton label="Restore Memory" arabic="استعادة الذاكرة" choose={file=>run(async()=>{
           const parsed=await parseBackup(await file.text())
-          select({data:parsed.data,date:parsed.date,reason:'External backup',local:false})
+          await previewBackup({data:parsed.data,date:parsed.date,reason:'External backup',local:false})
         })}/>
         <button onClick={()=>{select();setPoints(true)}}>Restore Points <span lang="ar">نقاط الاستعادة</span></button>
       </div>

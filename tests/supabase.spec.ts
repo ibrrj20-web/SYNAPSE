@@ -51,11 +51,13 @@ test('Vite client constructs once with synthetic credentials and no auth or netw
   } finally {await server.close()}
 })
 
-test('production shell excludes Supabase config and persists offline without remote requests', async ({page,context})=>{
+test('production shell isolates public Auth config and persists offline without remote requests', async ({page,context})=>{
   for(const file of await readdir('dist/assets')) {
     if(file.endsWith('.js')) {
       const source=await readFile('dist/assets/'+file,'utf8')
-      expect(/sb_publishable_|\.supabase\.co|VITE_SUPABASE_/.test(source)).toBe(false)
+      // The SDK itself contains the literal key prefixes.
+      expect(/sb_secret_[a-zA-Z0-9_-]+|service_role_key/i.test(source)).toBe(false)
+      if(!file.startsWith('supabase-')) expect(/sb_publishable_|\.supabase\.co|VITE_SUPABASE_/.test(source)).toBe(false)
     }
   }
   const external:string[]=[]

@@ -1,4 +1,5 @@
 const paths = {
+  Account: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4.5 20a7.5 6 0 0 1 15 0',
   'Knowledge Memory': 'M9 4l1-2h4l1 2 2 1 2-.3 2 3.5-1.4 1.6v4.4l1.4 1.6-2 3.5-2-.3-2 1-1 2h-4l-1-2-2-1-2 .3-2-3.5 1.4-1.6V9.8L3 8.2l2-3.5L7 5zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0',
   'Learning details': 'M5 21V4m0 1c5-5 9 4 15-1v10c-6 5-10-4-15 1',
   'Where am I?': 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM16.8 7.2l-3 6.6-6.6 3 3-6.6z',
@@ -36,7 +37,7 @@ export function Wordmark() {
       {[[ -13,-7],[-5,-13],[6,-10],[13,-4],[10,8],[-1,13],[-12,7]].map(([x,y]) =>
         <circle key={x} cx={x} cy={y} r="1.6" fill="currentColor"/>)}
     </svg>
-    SYNAPSE
+    <span lang="ar" dir="rtl">عصب</span>
   </div>
 }
 

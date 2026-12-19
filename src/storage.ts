@@ -1,4 +1,5 @@
 import { validateEntries, type Entry } from './entries'
+import { validateRhythm, type Rhythm } from './rhythm'
 
 export type Point = { x: number; y: number }
 export const types = { free: 'Free item', book: 'Book', level: 'Level', subdiscipline: 'Subdiscipline' }
@@ -15,7 +16,7 @@ export type NeuronRecord = Details & {
   id: string; position: Point; parentId: string | null; collapsed: boolean
 } & Learning
 export type Synapse = { id: string; source: string; target: string; explanation?: string }
-export type Snapshot = { neurons: NeuronRecord[]; viewport?: Point & { zoom: number }; synapses?: Synapse[]; entries?: Entry[] }
+export type Snapshot = { neurons: NeuronRecord[]; viewport?: Point & { zoom: number }; synapses?: Synapse[]; entries?: Entry[]; rhythm?: Rhythm }
 const legacyKey = 'synapse.canvas.v1'
 const key = 'synapse.canvas.v2'
 
@@ -24,8 +25,9 @@ function validPoint(p: Point) {
 }
 
 // A single parent ID encodes the edge. Every chain must terminate at a root.
-function validate(nodes: NeuronRecord[], synapses: Synapse[] = [], entries?: Entry[]) {
+function validate(nodes: NeuronRecord[], synapses: Synapse[] = [], entries?: Entry[], rhythm?: Rhythm) {
   const byId = new Map(nodes.map(n => [n.id, n]))
+  validateRhythm(rhythm,byId)
   if (byId.size !== nodes.length) throw Error('Duplicate neuron')
   validateEntries(entries, byId)
   const checked = new Set<string>()
@@ -75,7 +77,7 @@ export type Originals = { v1: string | null; v2: string | null }
 
 function parse(raw: string): Snapshot {
   const value = JSON.parse(raw)
-  if (!Array.isArray(value?.neurons) || Object.keys(value).some(k => !['neurons','viewport','synapses','entries'].includes(k))) {
+  if (!Array.isArray(value?.neurons) || Object.keys(value).some(k => !['neurons','viewport','synapses','entries','rhythm'].includes(k))) {
     throw Error('Unsupported canvas format')
   }
   const view = value.viewport
@@ -92,7 +94,7 @@ function legacyShape(n: NeuronRecord) {
 
 export function decode(raw: string): Snapshot {
   const data = parse(raw)
-  validate(data.neurons, data.synapses, data.entries)
+  validate(data.neurons, data.synapses, data.entries, data.rhythm)
   return data
 }
 
@@ -116,20 +118,20 @@ export function migrate({ v1, v2 }: Originals): Snapshot {
       return { ...n, type: 'root', parentId: null, collapsed: false }
     })
   }
-  validate(snapshot.neurons, snapshot.synapses, snapshot.entries)
+  validate(snapshot.neurons, snapshot.synapses, snapshot.entries, snapshot.rhythm)
   return snapshot
 }
 
 export function describe(error: unknown) {
   if (error instanceof SyntaxError) return 'Invalid JSON'
-  if (error instanceof DOMException) return 'Browser storage error (' + error.name + ')'
+  if (error instanceof DOMException) return error.name + (error.message ? ': ' + error.message : '')
   return error instanceof Error ? error.message : 'Storage unavailable'
 }
 
 export function previewLegacy(raw: string): Snapshot | undefined {
   try {
     const snapshot = parse(raw)
-    if (snapshot.entries !== undefined || snapshot.synapses !== undefined || !snapshot.neurons.every(legacyShape)) return
+    if (snapshot.rhythm !== undefined || snapshot.entries !== undefined || snapshot.synapses !== undefined || !snapshot.neurons.every(legacyShape)) return
     snapshot.neurons = snapshot.neurons.map(n => ({ ...n, type: 'root', collapsed: false, parentId: null }))
     validate(snapshot.neurons)
     return snapshot

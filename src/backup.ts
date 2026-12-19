@@ -10,7 +10,7 @@ export function size(data: Snapshot) {
 }
 
 // The checksum covers every field except itself, in the JSON order written by SYNAPSE.
-async function hash(value: unknown) {
+export async function hash(value: unknown) {
   const bytes = new TextEncoder().encode(JSON.stringify(value))
   const digest = await crypto.subtle.digest('SHA-256',bytes)
   return 'sha256:' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('')
@@ -18,7 +18,7 @@ async function hash(value: unknown) {
 
 export async function parseBackup(raw: string) {
   const value = JSON.parse(raw)
-  if (value?.application !== 'SYNAPSE') throw Error('This is not a SYNAPSE backup.')
+  if (value?.application !== 'SYNAPSE') throw Error('This is not a valid backup for عصب.')
   const { checksum, ...payload } = value
   if (payload.formatVersion !== 1 || payload.schemaVersion !== schemaVersion) throw Error('Unsupported backup or database version.')
   if (Object.keys(payload).length !== 6 || typeof payload.exportedAt !== 'string' ||

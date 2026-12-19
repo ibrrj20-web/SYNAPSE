@@ -6,3 +6,18 @@ playwright-report/
 .env
 .env.*
 !.env.example
+.vercel/
+*.pem
+*.key
+*.pfx
+*.dump
+*.sqlite*
+*.bak
+backups/
+exports/
+[Ss][Yy][Nn][Aa][Pp][Ss][Ee]-*.json
+playwright/.auth/
+storageState.json
+# Local hosted rehearsal scripts contain project-specific identities and fixtures.
+/supabase/tests/hosted/
+/supabase/tests/sync.mjs

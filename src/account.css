@@ -1,0 +1,20 @@
+.account { width:min(388px,92vw); padding:22px 24px 14px }
+.account header,.account-links { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.account h2 { margin:0 }
+.account header button { font-size:23px; width:44px; margin-right:-10px }
+.account p { color:#b9bfba; font-size:14px; line-height:1.5; margin:8px 0 18px }
+.account .identity { color:#eeeee7; font-size:16px }
+.account [role=alert] { position:static; color:#f0bb9c }
+.account fieldset { border:0; padding:0; margin:0; min-width:0 }
+.account label { display:block; font-size:14px; margin-bottom:16px }
+.account input { display:block; margin-top:7px; font-size:16px }
+.account button { min-height:44px }
+.account .primary { width:100%; border-radius:24px; margin:5px 0 }
+.account-links button { border-radius:6px; font-size:14px; color:#c5cbc6 }
+.account-links button:hover { text-decoration:underline }
+.account button:disabled { opacity:.6; cursor:wait }
+.account .sync { border-block:1px solid #333836; padding:8px 0; margin-bottom:14px; font-size:14px; line-height:1.5 }
+.account .sync p { margin:6px 0 }
+.account .sync button { width:100%; border-radius:12px; color:#b8d5c4 }
+.account .sync button:hover { background:#252b29 }
+.account .sync button:disabled { opacity:.5 }

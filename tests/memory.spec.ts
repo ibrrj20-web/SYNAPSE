@@ -46,18 +46,9 @@ async function download(page:Page,button:Locator) {
   expect(checksum).toBe('sha256:'+createHash('sha256').update(JSON.stringify(payload)).digest('hex'))
   return raw
 }
-async function authorize(page:Page) {
-  const replace=btn(page,'Replace memory')
-  await expect(replace).toBeDisabled()
-  const backup=await download(page,btn(page,'Export current memory'))
-  await expect(replace).toBeDisabled()
-  await verify(page,backup)
-  await expect(replace).toBeDisabled()
-  await page.getByRole('checkbox').check()
-  await expect(replace).toBeEnabled()
-}
 async function restore(page:Page) {
-  await authorize(page)
+  await expect(btn(page,'Replace memory')).toBeEnabled()
+  await expect(dialog(page).getByRole('checkbox')).toHaveCount(0)
   await Promise.all([page.waitForEvent('load'),btn(page,'Replace memory').click()])
   await expect(page.locator('main')).toBeVisible()
 }
@@ -73,6 +64,56 @@ async function create(page:Page,name:string) {
   await btn(page,'Create').click()
   await expect(page.getByText(name,{exact:true})).toBeVisible()
 }
+
+test('one confirmation without export restores 11 neurons and 4 synapses, then saves edits',async({page})=>{
+  await page.goto('/')
+  await create(page,'Original local memory')
+  const original=await saved(page)
+  await panel(page)
+  const data={
+    ...sample,
+    neurons:[...sample.neurons,...Array.from({length:6},(_,i)=>({
+      ...sample.neurons[4],id:'extra'+i,name:'تجربة '+i,position:{x:200+i*230,y:700}
+    }))],
+    synapses:[...sample.synapses,{id:'u',source:'extra0',target:'root'},{id:'v',source:'extra1',target:'extra2'}]
+  }
+  const payload={application:'SYNAPSE',formatVersion:1,schemaVersion:1,exportedAt:new Date().toISOString(),preferences:{},data}
+  const raw=JSON.stringify({...payload,checksum:'sha256:'+createHash('sha256').update(JSON.stringify(payload)).digest('hex')})
+  let downloads=0
+  page.on('download',()=>downloads++)
+  await select(page,raw)
+  await expect(btn(page,'Replace memory')).toBeEnabled()
+  await btn(page,'Cancel').click()
+  expect(await saved(page)).toBe(original)
+  await select(page,raw)
+  await restore(page)
+  expect(downloads).toBe(0)
+  expect(await read(page)).toEqual(data)
+  expect((await points(page)).some((p:{raw:string})=>p.raw===original)).toBe(true)
+  await create(page,'After restore')
+  const changed=await read(page)
+  expect(changed.neurons).toHaveLength(12)
+  expect(changed.synapses).toEqual(data.synapses)
+  expect(changed.entries).toEqual(data.entries)
+  await page.reload()
+  expect(await read(page)).toEqual(changed)
+})
+
+test('a verified preview cannot overwrite newer edits from another tab',async({page,context})=>{
+  await page.goto('/')
+  await panel(page)
+  const raw=await download(page,btn(page,/Export Memory/))
+  await select(page,raw)
+  await expect(btn(page,'Replace memory')).toBeEnabled()
+  const second=await context.newPage()
+  await second.goto(page.url())
+  await create(second,'Keep this edit')
+  const newer=await saved(second)
+  await btn(page,'Replace memory').click()
+  await expect(dialog(page).getByRole('alert')).toContainText('another tab')
+  await expect(btn(page,'Replace memory')).toBeDisabled()
+  expect(await saved(page)).toEqual(newer)
+})
 
 test('release journey across fresh profiles, offline restore, edit and relaunch',async({page,browser})=>{
   test.setTimeout(100000)
@@ -217,12 +258,12 @@ test('reject malformed, incompatible, tampered and invalid signed structures, bl
     await expect(btn(page,'Replace memory')).toHaveCount(0)
     expect(await read(page)).toEqual(sample)
   }
-  await select(page,modified({data:{neurons:[]}}))
-  await download(page,btn(page,'Export current memory'))
+
   await verify(page,modified({data:{neurons:[]}}))
   await expect(page.locator('.memory-error')).toContainText('exact file')
-  await expect(btn(page,'Replace memory')).toBeDisabled()
-  await authorize(page)
+  await select(page,modified({data:{neurons:[]}}))
+  await download(page,btn(page,'Export current memory'))
+  await expect(btn(page,'Replace memory')).toBeEnabled()
   const before=await record(page)
   await failWrites(page)
   await btn(page,'Replace memory').click()
@@ -273,3 +314,126 @@ test('daily meaningful writes, sensitive deletion and retention of latest seven'
   expect(await points(page)).toEqual(list)
 })
 
+
+test('weekly activities persist through edits, branch navigation, deletion and offline backup restore',async({page,context})=>{
+  test.setTimeout(80000)
+  await setup(page)
+  const editor=()=>btn(page,'Edit weekly schedule').click()
+  const close=()=>btn(page,'Close schedule').click()
+  const form=page.locator('.week')
+  const list=page.locator('.today-list')
+  const add=async(title:string)=>{
+    await btn(page,'+ Add activity').click()
+    await form.getByLabel('Title').fill(title)
+  }
+  await editor()
+  await expect(form.getByRole('tab')).toHaveCount(7)
+  await add('العربية English')
+  await form.getByLabel('Description').fill('وصف')
+  await form.getByLabel('Start').fill('10:30')
+  await form.getByLabel('End').fill('09:15')
+  await expect(btn(page,'Save activity')).toBeDisabled()
+  await form.getByLabel('End').fill('11:15')
+  await form.getByLabel('Link to neuron').selectOption('child')
+  await btn(page,'Save activity').click()
+  await add('Second')
+  await btn(page,'Save activity').click()
+  await btn(page,'Move up').last().click()
+  await btn(page,'Edit activity').first().click()
+  await form.getByLabel('Title').fill('First')
+  await btn(page,'Save activity').click()
+  await close()
+  await expect(list.locator('.today-item').first()).toHaveText('First')
+  await expect(list).toContainText('10:30 – 11:15')
+  await list.getByText('العربية English').click()
+  await expect(page.locator('[data-id="child"].selected')).toBeInViewport()
+  await btn(page,'Collapse schedule').click()
+  await expect(list).toHaveCount(0)
+  await expect(page.locator('main[data-save="Saved locally"]')).toBeVisible()
+  await page.reload()
+  await btn(page,'Expand schedule').click()
+  const rhythm=(await read(page)).rhythm
+  expect(rhythm.activities.map((a:{title:string})=>a.title)).toEqual(['First','العربية English'])
+  await panel(page)
+  const backup=await download(page,btn(page,/Export Memory/))
+  expect(JSON.parse(backup).data.rhythm).toEqual(rhythm)
+  const {checksum,...payload}=JSON.parse(backup)
+  payload.data.rhythm.activities[0].nodeId='missing'
+  await select(page,JSON.stringify({...payload,checksum:'sha256:'+createHash('sha256').update(JSON.stringify(payload)).digest('hex')}))
+  await expect(dialog(page).getByRole('alert')).toContainText('Invalid activity')
+  await btn(page,'Close memory').click()
+  await remove(page,'book')
+  expect((await read(page)).rhythm.activities[1].nodeId).toBeUndefined()
+  await expect(list).toContainText('وصف')
+  await editor()
+  await btn(page,'Delete activity').first().click()
+  await form.getByRole('button',{name:'Delete',exact:true}).click()
+  await close()
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
+  await context.setOffline(true)
+  await panel(page)
+  await select(page,backup)
+  await restore(page)
+  expect((await read(page)).rhythm).toEqual(rhythm)
+  expect((await points(page)).some((p:{raw:string})=>JSON.parse(p.raw).rhythm?.activities.length===1)).toBe(true)
+  await editor()
+  await add('After restore')
+  await btn(page,'Save activity').click()
+  await close()
+  await expect(page.locator('main[data-save="Saved locally"]')).toBeVisible()
+  await page.reload()
+  await expect(list).toContainText('After restore')
+})
+
+test('local midnight selects the next weekday on a narrow Arabic screen',async({browser})=>{
+  const context=await browser.newContext({locale:'ar-SA',timezoneId:'Asia/Riyadh',viewport:{width:340,height:690},hasTouch:true})
+  try {
+    const page=await context.newPage()
+    await page.clock.install({time:new Date('2026-12-20T20:59:00Z')})
+    await page.goto('/')
+    await page.getByRole('button',{name:'تعديل الجدول الأسبوعي'}).tap()
+    await expect(page.locator('.week')).toBeInViewport({ratio:1})
+    for(const [i,title] of ['الأحد','Monday'].entries()){
+      await page.getByRole('tab').nth(i).tap()
+      await page.getByText('+ إضافة نشاط').tap()
+      await page.getByLabel('العنوان').fill(title)
+      await page.getByText('حفظ النشاط').tap()
+    }
+    await page.getByRole('button',{name:'إغلاق الجدول'}).tap()
+    await expect(page.locator('.today-list')).toHaveText('الأحد')
+    await page.clock.fastForward(61000)
+    await expect(page.locator('.today-list')).toHaveText('Monday')
+    await expect(page.locator('.rhythm')).toBeInViewport({ratio:1})
+  } finally { await context.close() }
+})
+
+for (const stage of ['create','verify'] as const) {
+  test('restore aborts if it cannot '+stage+' the safety point',async({page})=>{
+    await setup(page)
+    await panel(page)
+    const backup=await download(page,btn(page,/Export Memory/))
+    await btn(page,'Close memory').click()
+    await create(page,'Protect this edit')
+    const original=await record(page)
+    const originals=await points(page)
+    await panel(page)
+    await select(page,backup)
+    await page.evaluate(stage=>{
+      const add=IDBObjectStore.prototype.add
+      IDBObjectStore.prototype.add=function(value,key){
+        if(this.name==='points'){
+          if(stage==='create') throw new DOMException('Simulated full disk','QuotaExceededError')
+          value={...value,raw:JSON.stringify({neurons:[]})}
+        }
+        return add.call(this,value,key)
+      }
+    },stage)
+    await btn(page,'Replace memory').click()
+    await expect(dialog(page).getByRole('alert')).toContainText(
+      stage==='create'?'Could not create recovery point: QuotaExceededError: Simulated full disk':
+        'Could not verify recovery point: Restore point verification failed')
+    await expect(btn(page,'Replace memory')).toBeDisabled()
+    expect(await record(page)).toEqual(original)
+    expect(await points(page)).toEqual(originals)
+  })
+}

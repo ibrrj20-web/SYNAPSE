@@ -18,7 +18,7 @@ button:focus-visible, input:focus-visible, .react-flow__node:focus-visible {
 .wordmark {
   position: absolute; top: max(28px, env(safe-area-inset-top)); left: 32px;
   display: flex; align-items: center; gap: 11px; color: #cccec8;
-  font: 600 13px Arial,sans-serif; letter-spacing: .28em; pointer-events: none;
+  font-size: 18px; font-weight: 600; pointer-events: none;
 }
 .seed, .dock {
   position: absolute; left: 50%; transform: translateX(-50%);
